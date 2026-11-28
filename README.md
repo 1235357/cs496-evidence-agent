@@ -40,3 +40,20 @@ The current prototype's published authored controls are development cases only. 
 ## Data, privacy, and limitations
 
 No raw forum backup, restricted customer ticket, private transcript, credential, or model checkpoint is included. Public documentation summaries are research inputs only; the original publisher remains authoritative. Outputs are proposals requiring review. No live forum posting, production integration, validated customer benefit, device reproduction, or holdout accuracy has been established.
+
+### Offline candidate gathering
+
+Use the pinned archive registry and a caller-selected input manifest containing
+`question`, `product`, `version`, `operation`, `revision`, and `captures`.
+Each capture contains `url`, `anchor`, and a relative `path` inside the manifest's
+folder; the input is bounded to 32 captures of at most 8 MB each.
+
+```sh
+python archive_workflow.py /path/to/registry.json /path/to/manifest.json
+```
+
+Unknown version produces a clarification; absent or mismatched capture produces
+missing evidence. Exact-version sections are candidates for review, not validated
+answers. The registry is supplied by the caller, and the trace binds the resulting
+packet, not publisher identity or a confirmed operation mapping. Normalization
+may change inline punctuation and adjacency; check the original before quoting.

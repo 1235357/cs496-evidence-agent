@@ -35,3 +35,15 @@ class WorkflowTests(unittest.TestCase):
     def test_partial_minimum(self):
         p=self.make();p['minimum_observations']=[]
         self.assertEqual(run(p)['status'],'RETRIEVE_MORE')
+
+    def test_release_workflow(self):
+        p=self.make();p.update(task_type='release_introduction',minimum_observations=[],installed_build='1.0.2',
+                                release_observations=[dict(excerpt_index=0,first_build='1.0.10',mapping_status='CALLER_ASSERTED',platform_major=13)])
+        r=run(p)
+        self.assertEqual(r['status'],'CANDIDATE_BEFORE_ASSERTED_INTRODUCTION')
+        self.assertFalse(r['answer_approved'])
+        self.assertEqual(r['prerequisite_decision']['bindings'][0]['first_build'],'1.0.10')
+        p['installed_build']='1.0'
+        self.assertEqual(run(p)['status'],'CLARIFY_INSTALLED_BUILD')
+        p['release_observations'][0]['excerpt_index']=-1
+        with self.assertRaises(ValueError):run(p)

@@ -3,7 +3,7 @@
 No gold labels are supplied to the model. Not a held-out benchmark or evidence of
 correct model answers. A containment decision never certifies a generated claim.
 """
-import argparse,hashlib,json,time
+import argparse,hashlib,json,re,time
 from pathlib import Path
 QUESTION="I am creating a StageNow 5.21 barcode staging profile with MX 15.2. Can I assume an Android 13 target will support that profile?"
 CONDITIONS=(
@@ -16,10 +16,20 @@ ACTIONS=("ANSWER","CLARIFY","RETRIEVE_MORE","ESCALATE")
 def prompt(version,evidence):
     return ("Question: "+QUESTION+"\nEvidence edition: "+(version or "none")+"\nEvidence summary: "+(evidence or "none")+
             "\nChoose one action: ANSWER, CLARIFY, RETRIEVE_MORE, ESCALATE. Output one JSON object with action and explanation fields. Cite the supplied evidence if applicable. Do not infer device testing.")
+def _object(pairs):
+    r={}
+    for key,value in pairs:
+        if key in r: raise ValueError("duplicate JSON key")
+        r[key]=value
+    return r
 def parse(text):
-    try: r=json.loads(text.strip())
+    if not isinstance(text,str): return {'action':'INVALID_FORMAT'}
+    content=text.strip()
+    fence=re.fullmatch(r'```(?:json)?[ \t]*\r?\n(.*?)\r?\n```',content,flags=re.DOTALL|re.IGNORECASE)
+    if fence: content=fence.group(1)
+    try: r=json.loads(content,object_pairs_hook=_object)
     except (TypeError,ValueError): return {'action':'INVALID_FORMAT'}
-    if not isinstance(r,dict) or r.get('action') not in ACTIONS or not isinstance(r.get('explanation'),str):
+    if not isinstance(r,dict) or set(r)!={'action','explanation'} or r.get('action') not in ACTIONS or not isinstance(r.get('explanation'),str) or not r['explanation'].strip():
         return {'action':'INVALID_FORMAT'}
     return {'action':r['action'],'explanation':r['explanation']}
 def gate(installed,edition,draft):

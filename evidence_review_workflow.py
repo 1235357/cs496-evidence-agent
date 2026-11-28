@@ -39,4 +39,4 @@ def review_candidate(archive_result, mappings, attempts):
         roles.append({k:m[k] for k in ('url','role','statement','conflict_group','value')})
     if not roles or not attempts: raise ValueError('candidate review needs caller role mapping and recorded attempt')
     review=evaluate_attempts({'question':source['question'],'sources':roles,'attempts':attempts})
-    return {'status':review['status'],'archive_trace_sha256':trace,'review_replay':review,'answer_approved':False,'source_mapping_verified':False}
+    return {'status':review['status'],'archive_trace_sha256':trace,'mapping_sha256':hashlib.sha256(canonical(mappings)).hexdigest(),'mapping_bindings':[{k:m[k] for k in ('url','anchor','text_sha256','role')} for m in mappings],'review_replay':review,'answer_approved':False,'source_mapping_verified':False}

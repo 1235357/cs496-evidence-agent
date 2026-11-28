@@ -5,6 +5,7 @@ reviewers, proves coverage, or approves publication.
 """
 import hashlib,json
 from run_agent import canonical
+from response_contract import _unique
 
 VERDICTS={'SUPPORTED','CONTRADICTED','INSUFFICIENT'}
 
@@ -13,10 +14,13 @@ def review_claims(*, draft, sections, annotations, coverage_asserted=False):
         raise ValueError('bounded draft required')
     if type(coverage_asserted) is not bool:
         raise ValueError('coverage assertion must be boolean')
-    parsed=json.loads(draft)
+    parsed=json.loads(draft, object_pairs_hook=_unique)
     answer=parsed.get('answer') if isinstance(parsed,dict) else None
     if not isinstance(answer,str) or not answer.strip():
         raise ValueError('structured answer required')
+    citations=parsed.get('sources')
+    if not isinstance(citations,list) or any(not isinstance(u,str) or not u.strip() for u in citations) or len(citations)!=len(set(citations)):
+        raise ValueError('unique citation list required')
     if not isinstance(sections,list) or len(sections)>32 or not isinstance(annotations,list) or len(annotations)>32:
         raise ValueError('bounded source sections and annotations required')
     sources={}
@@ -37,7 +41,7 @@ def review_claims(*, draft, sections, annotations, coverage_asserted=False):
         key=(a['url'],a['anchor'],a['text_sha256'])
         if key not in sources or a['excerpt'] not in sources[key]:
             raise ValueError('excerpt not bound to source')
-        if a['url'] not in parsed.get('sources',[]):
+        if a['url'] not in citations:
             raise ValueError('annotation source not cited by draft')
         seen.add(a['claim']);rows.append(dict(a))
     if any(a['verdict']=='CONTRADICTED' for a in rows): status='REJECT_CONTRADICTED_CLAIM'

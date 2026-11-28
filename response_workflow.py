@@ -18,7 +18,7 @@ def evaluate_attempts(payload):
         if not isinstance(a,dict) or set(a)!={'draft','finish_reason'} or not isinstance(a['draft'],str) or len(a['draft'])>16384 or not isinstance(a['finish_reason'],str): raise ValueError('invalid attempt')
         assessment=assess_response(a['draft'],a['finish_reason'],roles)
         records.append({'attempt':index+1,'draft_sha256':hashlib.sha256(a['draft'].encode()).hexdigest(),'finish_reason':a['finish_reason'],'assessment':assessment})
-        if assessment['draft_accepted'] or assessment['source_conflict']:
+        if assessment['draft_accepted'] or assessment['source_conflict'] or assessment['reason'] not in {'INVALID_RESPONSE_CONTRACT','GENERATION_INCOMPLETE'}:
             break
     last=records[-1]['assessment']
     if last['draft_accepted']:

@@ -32,3 +32,13 @@ class ClaimReview(unittest.TestCase):
         with self.assertRaises(ValueError): self.review()
     def test_duplicate(self):
         with self.assertRaises(ValueError): self.review([self.a,self.a])
+
+    def test_string_is_not_citation_list(self):
+        self.draft=json.dumps({'answer':self.a['claim'],'sources':'prefix '+self.source['url']+' suffix'})
+        with self.assertRaises(ValueError): self.review()
+    def test_duplicate_json_answer_rejected(self):
+        self.draft='{"answer":"first",'+self.draft[1:]
+        with self.assertRaises(ValueError): self.review()
+    def test_duplicate_citation_rejected(self):
+        self.draft=json.dumps({'answer':self.a['claim'],'sources':[self.source['url']]*2})
+        with self.assertRaises(ValueError): self.review()

@@ -27,3 +27,10 @@ class Workflow(unittest.TestCase):
     def test_stop_after_good(self):
         self.payload['attempts']=[self.good,self.bad]
         self.assertEqual(evaluate_attempts(self.payload)['unused_attempts'],1)
+
+    def test_missing_citation_requires_retrieval_not_repair(self):
+        missing={'draft':json.dumps({'answer':'Claim','unknown':'None','sources':[],'action':'ANSWER'}),'finish_reason':'EOS'}
+        self.payload['attempts']=[missing,self.good]
+        result=evaluate_attempts(self.payload)
+        self.assertEqual(result['status'],'RETRIEVE_MORE')
+        self.assertEqual(result['unused_attempts'],1)

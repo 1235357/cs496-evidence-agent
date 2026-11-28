@@ -20,3 +20,9 @@ class EvidenceReview(unittest.TestCase):
         with self.assertRaises(ValueError): review_candidate(self.result,[self.mapping],[self.attempt])
     def test_reject_multiple_role_mapping_for_same_section(self):
         with self.assertRaises(ValueError): review_candidate(self.result,[self.mapping,self.mapping],[self.attempt])
+
+    def test_binding_kept(self):
+        out=review_candidate(self.result,[self.mapping],[self.attempt])
+        self.assertEqual(out['mapping_bindings'][0]['text_sha256'],self.mapping['text_sha256'])
+        self.assertEqual(out['mapping_bindings'][0]['anchor'],'a')
+        self.assertNotIn('statement',out['mapping_bindings'][0])

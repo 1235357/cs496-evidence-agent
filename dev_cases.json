@@ -1,0 +1,44 @@
+[
+  {
+    "id": "dev-dw-trigger",
+    "question": "Using Zebra DataWedge 15.0, how can an on-screen button request a scan? Does a successful command guarantee a decoded barcode?",
+    "evidence": "DataWedge 15.0 Soft Scan Trigger API documents START_SCANNING, STOP_SCANNING and TOGGLE_SCANNING; barcode input must be enabled in the active profile. A command response is not proof of decoding. Source: https://techdocs.zebra.com/datawedge/15-0/guide/api/softscantrigger/",
+    "kind": "authored_public_paraphrase",
+    "split": "development",
+    "exposure": "seen"
+  },
+  {
+    "id": "dev-unknown-version",
+    "question": "My Zebra Android scanning application stopped receiving broadcasts after upgrading. Can you give a definitive fix without the Android and DataWedge versions?",
+    "evidence": "DataWedge 15.0 Intent Output describes broadcast delivery and profile configuration. The actual installed DataWedge and Android versions, receiver implementation and logs are unknown. Source: https://techdocs.zebra.com/datawedge/15-0/guide/output/intent/",
+    "kind": "authored_public_paraphrase",
+    "split": "development",
+    "exposure": "seen"
+  },
+  {
+    "id": "dev-scanner-example",
+    "question": "I want to put GET_SCANNER_STATUS in an Android class. Is there a usable example? My installed DataWedge version is not specified.",
+    "evidence": "The DataWedge 15.0 Get Scanner Status page documents request and status result examples, but its return-value description incorrectly names active profile; the listed result is scanner status. Earlier 6.7, 8.0 and 11.0 editions have the same wording and different state sets. Do not infer which edition is installed. Source: https://techdocs.zebra.com/datawedge/15-0/guide/api/getscannerstatus/",
+    "question_source": "https://developer.zebra.com/content/getscannerstatus",
+    "kind": "public_forum_paraphrase",
+    "split": "development",
+    "exposure": "seen"
+  },
+  {
+    "id": "dev-emdk-manager",
+    "question": "An Android scanner app reports NONE during EMDK manager initialization and fails in the opening callback; the official example also fails. Can you identify the exact root cause without the SDK and Android versions?",
+    "evidence": "EMDK 6.8 Manager API distinguishes the immediate EMDKResults request from the manager supplied asynchronously through the listener. The 6.8 tutorial checks initial status and initializes in the callback. The logged field and installed edition are unknown; do not infer the meaning of NONE from another version. Sources: https://techdocs.zebra.com/emdk-for-android/6-8/api/reference/com/symbol/emdk/emdkmanager and https://techdocs.zebra.com/emdk-for-android/6-8/tutorial/tutbasicscanningapi/",
+    "question_source": "https://developer.zebra.com/thread/33347",
+    "kind": "public_forum_paraphrase",
+    "split": "development",
+    "exposure": "seen"
+  },
+  {
+    "id": "dev-stagenow-mx",
+    "question": "I am creating a StageNow 5.21 barcode staging profile with MX 15.2. Can I assume an Android 13 target will support that profile?",
+    "evidence": "StageNow 5.21 About describes the MX 15.2 barcode staging compatibility notice and Android 14 prerequisite. Profiles describes selecting device MX and the lowest supported MX for a mixed fleet. Do not extrapolate to a different edition or claim a device test. Sources: https://techdocs.zebra.com/stagenow/5-21/about/ and https://techdocs.zebra.com/stagenow/5-21/stagingprofiles/",
+    "kind": "authored_source_control",
+    "split": "development",
+    "exposure": "seen"
+  }
+]

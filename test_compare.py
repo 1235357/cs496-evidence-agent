@@ -11,5 +11,8 @@ class Compare(unittest.TestCase):
   self.assertEqual(finish_reason([7,2],[2,3],2),'EOS')
   self.assertEqual(finish_reason([7,8],[2,3],2),'TOKEN_LIMIT')
   self.assertEqual(finish_reason([7],[2,3],2),'OTHER_STOP')
+ def test_development_only(self):
+  self.assertTrue(all(c['split']=='development' and c['exposure']=='seen' for c in CASES))
+  self.assertGreaterEqual(len(CASES),5)
  def test_ids(self): self.assertEqual(len({c['id'] for c in CASES}),len(CASES))
 if __name__=='__main__':unittest.main()

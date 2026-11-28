@@ -1,12 +1,7 @@
 """Bounded development-only comparison. No remote API, no customer data."""
 import argparse,hashlib,json,time
 from pathlib import Path
-CASES=[
- {'id':'dev-dw-trigger','question':'Using Zebra DataWedge 15.0, how can an on-screen button request a scan? Does a successful command guarantee a decoded barcode?',
- 'evidence':'DataWedge 15.0 Soft Scan Trigger API documents START_SCANNING, STOP_SCANNING and TOGGLE_SCANNING; barcode input must be enabled in the active profile. A command response is not proof of decoding. Source: https://techdocs.zebra.com/datawedge/15-0/guide/api/softscantrigger/'},
- {'id':'dev-unknown-version','question':'My Zebra Android scanning application stopped receiving broadcasts after upgrading. Can you give a definitive fix without the Android and DataWedge versions?',
- 'evidence':'DataWedge 15.0 Intent Output describes broadcast delivery and profile configuration. The actual installed DataWedge and Android versions, receiver implementation and logs are unknown. Source: https://techdocs.zebra.com/datawedge/15-0/guide/output/intent/'},
-]
+CASES=json.loads(Path(__file__).with_name('dev_cases.json').read_text(encoding='utf-8'))
 ARMS=('direct','retrieval','gated')
 def finish_reason(tokens,eos,cap):
  eos_ids={eos} if isinstance(eos,int) else set(eos or [])

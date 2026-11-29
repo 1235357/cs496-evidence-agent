@@ -35,3 +35,15 @@ class RetrievalView(unittest.TestCase):
   jp=self.f.p/'j.json';jp.write_text(json.dumps({'selection':j,'preconditions':None,'draft_review':None}));res=subprocess.run([sys.executable,str(Path(__file__).with_name('retrieval_view.py')),str(self.f.p/'manifest.json'),'--judgment',str(jp)],capture_output=True,timeout=15);self.assertNotEqual(res.returncode,0);self.assertEqual(res.stdout,b'')
  def test_null_judgment_rejected(self):
   self.f.load();jp=self.f.p/'j.json';jp.write_text('null');res=subprocess.run([sys.executable,str(Path(__file__).with_name('retrieval_view.py')),str(self.f.p/'manifest.json'),'--judgment',str(jp)],capture_output=True,timeout=15);self.assertNotEqual(res.returncode,0);self.assertEqual(res.stdout,b'')
+
+ def test_scope_details_and_unknown_release(self):
+  s,si=self.f.load();p=render(s,si);self.audit(p)
+  from retrieval_review import digest
+  for v in ('Caller reviewed scope','DOCUMENT_FACT','emdk-for-android','setup','14.0','installed release','target release','Unknown / not supplied',digest(s['review']),'not a relevance judgment'):
+   self.assertIn(v,p)
+ def test_no_scope_not_inferred(self):
+  self.f.session['review']=None;s,si=self.f.load();p=render(s,si);self.audit(p)
+  self.assertIn('No caller scope review supplied',p);self.assertNotIn('scope review SHA-256',p)
+ def test_scope_text_inert(self):
+  self.f.session['review']['task']['operation']='<img src=x>'
+  s,si=self.f.load();p=render(s,si);self.audit(p);self.assertIn('&lt;img src=x&gt;',p)

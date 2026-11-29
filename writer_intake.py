@@ -64,17 +64,9 @@ def write_report(manifests,output):
     # The only public export path reconstructs handoffs from original inputs.
     pairs=[_from_manifest(*args) for args in manifests]
     from case_workbench import write_bundle,json_bytes
-    from html import escape
+    from editorial_view import render
     report=_group(pairs)
-    blocks=[]
-    for r in report['records']:
-        b=r['binding']
-        blocks.append('<article><h2>'+escape(r['category'])+'</h2><dl><dt>Case</dt><dd>'+escape(r['case_id'])+'</dd><dt>Document target</dt><dd>'+escape(b['url']+'#'+b['anchor'])+'</dd><dt>Edition</dt><dd>'+escape(r['edition'])+'</dd><dt>Why review</dt><dd>'+escape(r['rationale'])+'</dd><dt>Candidate change</dt><dd>'+escape(r['proposed_text'])+'</dd><dt>Review trace</dt><dd>'+escape(r['review_trace_sha256'])+'</dd></dl></article>')
-    for r in report['no_edit']:
-        blocks.append('<article><h2>No edit proposed at this review</h2><dl><dt>Case</dt><dd>'+escape(r['case_id'])+'</dd><dt>Reason</dt><dd>'+escape(r['rationale'])+'</dd></dl></article>')
-    for g in report["groups"]:
-        blocks.append("<article><h2>Candidate group</h2><dl><dt>Product</dt><dd>"+escape(g["product"])+"</dd><dt>Edition</dt><dd>"+escape(g["edition"])+"</dd><dt>Target</dt><dd>"+escape(g["url"]+"#"+g["anchor"])+"</dd><dt>Caller-asserted families</dt><dd>"+str(g["caller_asserted_family_count"])+"</dd><dt>Cases</dt><dd>"+escape(", ".join(g["cases"]))+"</dd></dl></article>")
-    html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Editorial candidate review</title><style>body{font:1rem/1.55 system-ui,sans-serif;margin:0;background:#f7f9fa;color:#192a37}main{max-width:65rem;margin:auto;padding:1rem}article{background:white;padding:1rem;margin:1rem 0;border:1px solid #b9c6cc}dd{overflow-wrap:anywhere}dt{font-weight:600}</style></head><body><main><h1>Editorial candidate review</h1><p>Candidate only. No publication approval, independently verified groups, or confirmed device applicability.</p>'+''.join(blocks)+'</main></body></html>'
+    html=render(report)
     return write_bundle(output,{'writer-candidates.json':json_bytes(report),'writer-candidates.html':html.encode()},stage='editorial-candidate-review',status='EDITORIAL_REVIEW_REQUIRED',input_identity={'cases':[{'case_id':text(h['case_id']),'review_trace_sha256':h['trace_sha256'],'editorial_judgment_sha256':digest(j)} for h,j in pairs]})
 
 if __name__=="__main__":

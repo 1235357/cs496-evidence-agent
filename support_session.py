@@ -14,10 +14,11 @@ def run_session(payload):
     if not isinstance(cid,str) or not cid.strip() or not isinstance(q,str) or not q.strip() or len(q)>16000:raise ValueError('invalid case/question')
     qhash=hashlib.sha256(q.encode()).hexdigest()
     p=payload['prediction']
-    if not isinstance(p,dict) or p.get('schema')!='intent-candidate/v1' or p.get('question_sha256')!=qhash or p.get('status')!='SCOPE_REVIEW_REQUIRED' or p.get('answer_approved') is not False or p.get('scope_review') is not None or p.get('predicted_intent') not in CLASSES:raise ValueError('unbound or invalid prediction')
-    if not isinstance(p.get('model_revision'),str) or not p['model_revision'].strip():raise ValueError('model revision required')
+    if p is not None and (not isinstance(p,dict) or p.get('schema')!='intent-candidate/v1' or p.get('question_sha256')!=qhash or p.get('status')!='SCOPE_REVIEW_REQUIRED' or p.get('answer_approved') is not False or p.get('scope_review') is not None or p.get('predicted_intent') not in CLASSES):raise ValueError('unbound or invalid prediction')
+    if p is not None and (not isinstance(p.get('model_revision'),str) or not p['model_revision'].strip()):raise ValueError('model revision required')
     if not isinstance(payload['evidence'],list) or len(payload['evidence'])>32 or type(payload['conflict']) is not bool:raise ValueError('invalid evidence input')
-    result={'schema':'support-session/v1','case_id':cid,'question_sha256':qhash,'input_sha256':hashlib.sha256(canonical(payload)).hexdigest(),'prediction_sha256':hashlib.sha256(canonical(p)).hexdigest(),'model_revision':p['model_revision'],'predicted_intent':p['predicted_intent'],'answer_approved':False,'publication_approved':False,'semantic_entailment_verified':False,'reviewed_intent':None,'model_agrees_with_review':None,'scope_decision':None}
+    result={'schema':'support-session/v1','case_id':cid,'question_sha256':qhash,'input_sha256':hashlib.sha256(canonical(payload)).hexdigest(),'prediction_sha256':hashlib.sha256(canonical(p)).hexdigest() if p is not None else None,'model_revision':p['model_revision'] if p is not None else None,'predicted_intent':p['predicted_intent'] if p is not None else None,'answer_approved':False,'publication_approved':False,'semantic_entailment_verified':False,'reviewed_intent':None,'model_agrees_with_review':None,'scope_decision':None}
+    if p is None:result.update(schema='support-session/v2',model_inference_status='NOT_RUN')
     review=payload['review']
     if review is None:
         result['status']='ESCALATE' if payload['conflict'] else 'SCOPE_REVIEW_REQUIRED'
@@ -26,11 +27,11 @@ def run_session(payload):
         t=review['task']
         if t.get('intent')=='UNCERTAIN':
             if t.get('scope_review')!='CALLER_ASSERTED':raise ValueError('explicit reviewed scope required')
-            result.update(status='ESCALATE' if payload['conflict'] else 'SCOPE_CLARIFICATION_REQUIRED',reviewed_intent='UNCERTAIN',model_agrees_with_review=p['predicted_intent']=='UNCERTAIN',review_sha256=hashlib.sha256(canonical(review)).hexdigest())
+            result.update(status='ESCALATE' if payload['conflict'] else 'SCOPE_CLARIFICATION_REQUIRED',reviewed_intent='UNCERTAIN',model_agrees_with_review=p['predicted_intent']=='UNCERTAIN' if p is not None else None,review_sha256=hashlib.sha256(canonical(review)).hexdigest())
             result['trace_sha256']=hashlib.sha256(canonical(result)).hexdigest()
             return result
         r=scope_run({'task':t,'evidence':payload['evidence'],'conflict':payload['conflict']})
-        result.update(status=r['status'],reviewed_intent=t['intent'],model_agrees_with_review=t['intent']==p['predicted_intent'],scope_decision=r,review_sha256=hashlib.sha256(canonical(review)).hexdigest())
+        result.update(status=r['status'],reviewed_intent=t['intent'],model_agrees_with_review=t['intent']==p['predicted_intent'] if p is not None else None,scope_decision=r,review_sha256=hashlib.sha256(canonical(review)).hexdigest())
     result['trace_sha256']=hashlib.sha256(canonical(result)).hexdigest()
     return result
 def main():

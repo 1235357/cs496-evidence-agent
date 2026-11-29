@@ -25,3 +25,6 @@ python version_role_review.py bind manifest.json --judgment new-role-judgment.js
 ```
 
 The example is not a default role assignment. Select only roles you have actually inspected. The helper reconstructs exact spans/literals from the current manifest and reuses the existing binder. An old list/case or duplicate ordinal fails; partial, uncertain or conflicting assignments retain the binder's unresolved status. This creates only a caller judgment and never changes scope, verifies a device, selects an edition, or grants approval. Use a new filename.
+
+## Local proposal: API context role
+`API_CONTEXT_REPORTED` is an explicit caller classification of a requested or discussed API family, not a runtime, an edition selection, or a verified compatibility claim. It cannot create an affected-release candidate. A judgment using the additional role outputs `version-role-review/v2`; existing roles preserve v1 output. Older binders reject the unfamiliar role; clients must not silently map it. Uncertainty and conflicts still block candidates. This proposal is not independently reviewed or merged. No automatic role classification.

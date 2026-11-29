@@ -45,6 +45,7 @@ def build(session, search_input, judgment=None):
            'reviewed_retrieval':deepcopy(result), 'source_applicability_reviewed':False,
            'answer_approved':False,'publication_approved':False,'execution_approved':False,'device_verified':False,
            'upstream_compatibility_verified':False}
+    if session['prediction'] is None:out.update(schema='cs496-scope-handoff/v2',model_inference_status='NOT_RUN')
     out['handoff_sha256'] = digest(out)
     return out
 

@@ -38,3 +38,16 @@ class SupportSession(unittest.TestCase):
  def test_reviewed_unknown_scope(self):
   self.p['review']=self.r;self.r['task']['intent']='UNCERTAIN'
   self.assertEqual(run_session(self.p)['status'],'SCOPE_CLARIFICATION_REQUIRED')
+
+ def test_explicit_no_prediction_unreviewed(self):
+  self.p['prediction']=None; r=run_session(self.p)
+  self.assertEqual(r['schema'],'support-session/v2');self.assertEqual(r['model_inference_status'],'NOT_RUN');self.assertIsNone(r['prediction_sha256']);self.assertIsNone(r['model_revision']);self.assertIsNone(r['predicted_intent']);self.assertEqual(r['status'],'SCOPE_REVIEW_REQUIRED')
+ def test_explicit_no_prediction_reviewed(self):
+  self.p.update(prediction=None,review=self.r);r=run_session(self.p)
+  self.assertEqual(r['status'],'REVIEW_CANDIDATE');self.assertIsNone(r['model_agrees_with_review']);self.assertFalse(r['answer_approved']);self.assertFalse(r['publication_approved'])
+  self.p['conflict']=True;self.assertEqual(run_session(self.p)['status'],'ESCALATE')
+  self.p['review']['case_id']='other'
+  with self.assertRaises(ValueError):run_session(self.p)
+ def test_invalid_nonnull_prediction_still_rejected(self):
+  self.p['prediction']={}
+  with self.assertRaises(ValueError):run_session(self.p)

@@ -1,5 +1,5 @@
 """Run a model draft only after the exact reviewed local evidence workflow permits it."""
-import argparse, hashlib, json, os
+import argparse, hashlib, json, os, re
 from pathlib import Path
 from api_agent import Provider, run as request_draft, check_token, checked_strings, endpoint, digest as api_digest
 from structured_intake import run as bind
@@ -8,6 +8,10 @@ from retrieval_cli import load_manifest, read_json
 from retrieval_review import digest
 from reviewer_handoff import build, render
 from html import escape
+from return_consistency import analyze_handoff as return_lint, RULE as RETURN_LINT_RULE, MEANINGS, BASE, meaning, role_scope
+
+CONSISTENCY_STOP="EDITORIAL_CONSISTENCY_REVIEW_REQUIRED"
+CONSISTENCY_NEXT="Review the exact conflicting return description against the corroborating overview, documented result key, and textual example assignment. No model draft or automatic edit was generated."
 
 def plan(session, search_input, judgment, role_judgment=None):
     if not isinstance(judgment,dict) or judgment.get('draft_review') is not None:
@@ -17,7 +21,55 @@ def plan(session, search_input, judgment, role_judgment=None):
     h=build(session,search_input,judgment=judgment,role_judgment=role_judgment)
     if h['scope_mismatch'] or h['status']!='DRAFT_REVIEW_REQUIRED':
         return h,None
+    lint=return_lint(h,search_input)
+    if lint['handoff_trace_sha256']!=h['trace_sha256']:raise ValueError('lint handoff mismatch')
+    if lint['status']=='CANDIDATE_INTERNAL_RETURN_DESCRIPTION_CONTRADICTION':
+        h=dict(h,original_handoff_status=h['status'],original_handoff_next_action=h['next_action'],
+               original_handoff_trace_sha256=h['trace_sha256'],return_consistency=lint,
+               status=CONSISTENCY_STOP,next_action=CONSISTENCY_NEXT)
+        h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
+        if not linked_consistency(h):raise ValueError('consistency route mismatch')
+        return h,None
     return h,payload_from_handoff(h)
+
+def linked_consistency(h):
+    """Verify consistency receipt and reversible handoff identity; not source authenticity."""
+    try:
+        extra={'original_handoff_status','original_handoff_next_action','original_handoff_trace_sha256','return_consistency'}
+        if h.get('status')!=CONSISTENCY_STOP:return not (extra&set(h))
+        lint=h['return_consistency']
+        if h['original_handoff_status']!='DRAFT_REVIEW_REQUIRED' or h['next_action']!=CONSISTENCY_NEXT or h['scope_mismatch'] or not isinstance(lint,dict):return False
+        original={k:v for k,v in h.items() if k not in extra|{'trace_sha256'}}
+        original['status']=h['original_handoff_status'];original['next_action']=h['original_handoff_next_action']
+        if digest(original)!=h['original_handoff_trace_sha256']:return False
+        if (lint.get('schema')!='return-consistency-lint/v1' or lint.get('rule')!=RETURN_LINT_RULE
+            or lint.get('status')!='CANDIDATE_INTERNAL_RETURN_DESCRIPTION_CONTRADICTION'
+            or lint.get('trace_sha256')!=digest({k:v for k,v in lint.items() if k!='trace_sha256'})
+            or lint.get('handoff_trace_sha256')!=h['original_handoff_trace_sha256']
+            or lint.get('case_id')!=h['case_id'] or lint.get('scope')!=h['scope']
+            or lint.get('bindings')!=[p['binding'] for p in h['selected_passages']]):return False
+        if any(lint.get(k) is not False for k in ('runtime_verified','answer_approved','publication_approved','automatic_patch')):return False
+        scoped=role_scope(original)
+        if not scoped:return False
+        _,overview,example,chosen,_=scoped
+        role_anchors={'overview':overview,'return_description':'returnvalues','result_key':'returnvalues','example':example}
+        classes=lint['classes'];evidence=lint['evidence']
+        if not isinstance(classes,dict) or not isinstance(evidence,dict) or set(classes)!=set(evidence) or set(classes)!={'overview','return_description','result_key','example'}:return False
+        if any(x not in ('SCANNER_STATUS','ACTIVE_PROFILE_NAME') for x in classes.values()):return False
+        for role,e in evidence.items():
+            expected={'raw_sha256','text_sha256','text','source_anchor'}|({'textual_assignment_cue'} if role=='example' else set())
+            if not isinstance(e,dict) or set(e)!=expected or e['source_anchor']!=role_anchors[role]:return False
+            if any(not isinstance(e[k],str) or not re.fullmatch('[0-9a-f]{64}',e[k]) for k in ('raw_sha256','text_sha256')):return False
+            if role=='example':
+                if e['text'] is not None or not isinstance(e['textual_assignment_cue'],dict):return False
+            elif not isinstance(e['text'],str) or not e['text'].strip():return False
+        if meaning(evidence['overview']['text'])!=classes['overview'] or meaning(evidence['return_description']['text'])!=classes['return_description']:return False
+        if evidence['result_key']['text']!=f'EXTRA NAME: "{BASE}{MEANINGS[classes["result_key"]]["key"]}"':return False
+        expected_cue={'variable':MEANINGS[classes['example']]['variable'],'result_key':BASE+MEANINGS[classes['example']]['key']}
+        if evidence['example']['textual_assignment_cue']!=expected_cue:return False
+        return classes['overview']==classes['result_key']==classes['example'] and classes['return_description']!=classes['overview']
+    except (KeyError,TypeError,ValueError,UnicodeError,RecursionError):
+        return False
 
 def payload_from_handoff(h):
     if h['scope_mismatch'] or h['status']!='DRAFT_REVIEW_REQUIRED' or not h['decision_trace_sha256'] or not h['selected_passages'] or h['caller_draft_result'] is not None:
@@ -51,6 +103,13 @@ def review_page(h,r):
             body+='<pre>'+esc(review['projection'])+'</pre>'
         else:body+='<p>No accepted structured draft.</p>'
     else:body+='<p>No model API request: '+esc(h['next_action'])+'</p>'
+    if h.get('status')==CONSISTENCY_STOP:
+        lint=h['return_consistency']
+        body+='<h2>Narrow editorial consistency candidate</h2><p>Structural cues from one reviewed document; not device verification, independent sources, or an approved correction.</p><dl>'
+        for role,value in lint['classes'].items():
+            e=lint['evidence'][role]
+            body+='<dt>'+esc(role)+'</dt><dd>'+esc(value)+' · #'+esc(e['source_anchor'])+'<pre>'+esc(e['text'] if e['text'] is not None else e['textual_assignment_cue'])+'</pre></dd>'
+        body+='</dl>'
     body+='<h2>Caller-reviewed evidence</h2>'
     for p in h['selected_passages']:
         b=p['binding'];body+='<article><h3>'+esc(p['title'])+'</h3><p>'+esc(b['url']+'#'+b['anchor'])+'</p><pre>'+esc(p['excerpt'])+'</pre></article>'
@@ -124,6 +183,7 @@ def verify(directory):
     h=json.loads(read('reviewed-handoff.json'))
     if h.get('trace_sha256')!=c['handoff_trace_sha256'] or h.get('trace_sha256')!=digest({k:v for k,v in h.items() if k!='trace_sha256'}) or h.get('case_id')!=c['case_id'] or h.get('status')!=c['scope_status'] or h.get('answer_approved') is not False:
         raise ValueError('handoff mismatch')
+    if not linked_consistency(h):raise ValueError('consistency route mismatch')
     r=None
     if c['provider_request_attempted']:
         r=json.loads(read('api-draft-receipt.json'));a=json.loads(read('alignment.json'))

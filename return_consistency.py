@@ -127,36 +127,52 @@ def analyze_nodes(nodes,overview_anchor,example_anchor):
     evidence['example']['textual_assignment_cue']={'variable':MEANINGS[observed[0]]['variable'],'result_key':BASE+MEANINGS[observed[0]]['key']}
     return classes,evidence
 
-def run(session,search_input,judgment,role_judgment=None):
-    h=build(session,search_input,judgment=judgment,role_judgment=role_judgment)
+def role_scope(h):
+    """Shared structural eligibility for fresh analysis and receipt linkage."""
+    task=h['scope'] or {}
+    if task.get('product')!='datawedge' or task.get('intent')!='DOCUMENT_FACT' or h['status']!='DRAFT_REVIEW_REQUIRED' or h['scope_mismatch']:return None
+    edition=task.get('document_edition')
+    if not isinstance(edition,str) or not re.fullmatch(r'[0-9]+\.[0-9]+',edition):return None
+    chosen=[p['binding'] for p in h['selected_passages']]
+    if len(chosen)!=3:return None
+    urls={b['url'] for b in chosen}
+    if len(urls)!=1:return None
+    url=next(iter(urls));m=re.fullmatch(r'https://techdocs\.zebra\.com/datawedge/'+re.escape(edition.replace('.','-'))+r'/guide/api/(getscannerstatus|getactiveprofile)/',url)
+    expected_op={'getscannerstatus':'GET_SCANNER_STATUS','getactiveprofile':'GET_ACTIVE_PROFILE'}
+    if not m or not re.match(r'^'+expected_op[m[1]]+r'\b',task.get('operation',''),re.I):return None
+    overview,example=PAGES[m[1]];anchors=(overview,'returnvalues',example)
+    rawsha={b['raw_sha256'] for b in chosen}
+    if {b['anchor'] for b in chosen}!=set(anchors) or len(rawsha)!=1:return None
+    raw_digest=next(iter(rawsha))
+    if not isinstance(raw_digest,str) or not re.fullmatch('[0-9a-f]{64}',raw_digest):return None
+    return url,overview,example,chosen,raw_digest
+
+def analyze_handoff(h,search_input):
+    # Internal pure step: h must be freshly recomputed from caller-reviewed inputs.
+    # The authoritative standalone entry point is run below.
     out={'schema':'return-consistency-lint/v1','rule':RULE,'case_id':h['case_id'],'handoff_trace_sha256':h['trace_sha256'],
        'status':'INSUFFICIENT_OR_AMBIGUOUS','scope':h['scope'],'bindings':[],'classes':None,'evidence':None,
        'runtime_verified':False,'answer_approved':False,'publication_approved':False,'automatic_patch':False}
-    task=h['scope'] or {}
-    if task.get('product')=='datawedge' and task.get('intent')=='DOCUMENT_FACT' and h['status']=='DRAFT_REVIEW_REQUIRED' and not h['scope_mismatch']:
-        edition=task.get('document_edition')
-        if isinstance(edition,str) and re.fullmatch(r'[0-9]+\.[0-9]+',edition):
-            urls={p['binding']['url'] for p in h['selected_passages']}
-            if len(urls)==1:
-                url=next(iter(urls));m=re.fullmatch(r'https://techdocs\.zebra\.com/datawedge/'+re.escape(edition.replace('.','-'))+r'/guide/api/(getscannerstatus|getactiveprofile)/',url)
-                expected_op={'getscannerstatus':'GET_SCANNER_STATUS','getactiveprofile':'GET_ACTIVE_PROFILE'}
-                if m and re.match(r'^'+expected_op[m[1]]+r'\b',task.get('operation',''),re.I):
-                    overview,example=PAGES[m[1]];anchors=(overview,'returnvalues',example)
-                    chosen=[p['binding'] for p in h['selected_passages']]
-                    if len(chosen)==3 and {b['anchor'] for b in chosen}==set(anchors):
-                        rawsha={b['raw_sha256'] for b in chosen}
-                        caps=[x['raw'] for x in search_input['captures'] if x['url']==url and sha(x['raw']) in rawsha]
-                        if len(rawsha)==1 and len(caps)==1:
-                            parser=DirectNodes(caps[0].decode('utf-8'),anchors)
-                            parser.feed(parser.raw);parser.close()
-                            if not parser.invalid and parser.container_count==parser.closed_container==1 and all(parser.counts[a]==1 for a in anchors) and parser.pending is None:
-                                result=analyze_nodes(parser.nodes,overview,example)
-                                if result:
-                                    classes,evidence=result
-                                    out.update(bindings=chosen,classes=classes,evidence=evidence,
-                                       status='NO_CONTRADICTION_DETECTED' if classes['return_description']==classes['overview'] else 'CANDIDATE_INTERNAL_RETURN_DESCRIPTION_CONTRADICTION')
+    scoped=role_scope(h)
+    if scoped:
+        url,overview,example,chosen,rawsha=scoped
+        anchors=(overview,'returnvalues',example)
+        caps=[x['raw'] for x in search_input['captures'] if x['url']==url and sha(x['raw'])==rawsha]
+        if len(caps)==1:
+            parser=DirectNodes(caps[0].decode('utf-8'),anchors)
+            parser.feed(parser.raw);parser.close()
+            if not parser.invalid and parser.container_count==parser.closed_container==1 and all(parser.counts[a]==1 for a in anchors) and parser.pending is None:
+                result=analyze_nodes(parser.nodes,overview,example)
+                if result:
+                    classes,evidence=result
+                    out.update(bindings=chosen,classes=classes,evidence=evidence,
+                       status='NO_CONTRADICTION_DETECTED' if classes['return_description']==classes['overview'] else 'CANDIDATE_INTERNAL_RETURN_DESCRIPTION_CONTRADICTION')
     out['trace_sha256']=digest(out)
     return out
+
+def run(session,search_input,judgment,role_judgment=None):
+    h=build(session,search_input,judgment=judgment,role_judgment=role_judgment)
+    return analyze_handoff(h,search_input)
 
 def main():
     a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--role-judgment',type=Path);a.add_argument('--output',type=Path,required=True)

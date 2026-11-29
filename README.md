@@ -27,7 +27,7 @@ For cases ready for a draft, an explicitly configured OpenAI-compatible provider
 python api_workbench.py manifest.json --judgment reviewed-judgment.json --base-url http://127.0.0.1:8000/v1 --model local-model --output new-model-run
 ```
 
-See [API_WORKBENCH.md](API_WORKBENCH.md) and [API_AGENT.md](API_AGENT.md). Blocked cases make no provider request. A completed draft still requires semantic review; if a run is interrupted, inspect its reservation rather than automatically replaying it. For separate writer candidates, use [WRITER_INTAKE.md](WRITER_INTAKE.md); it requires explicit editorial judgments and does not modify vendor pages.
+See [API_WORKBENCH.md](API_WORKBENCH.md) and [API_AGENT.md](API_AGENT.md). Blocked cases make no provider request. A completed draft still requires semantic review; if a run is interrupted, inspect its reservation rather than automatically replaying it. For separate writer candidates, use [WRITER_INTAKE.md](WRITER_INTAKE.md); it requires explicit editorial judgments and does not modify vendor pages. After reviewing an exact paragraph operation, [WRITER_PATCH.md](WRITER_PATCH.md) describes a private, reversible three-mode source revision and independent verification workflow. It does not publish vendor documents.
 
 ### Reproduce local model diagnostics
 

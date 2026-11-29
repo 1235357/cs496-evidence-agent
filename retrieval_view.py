@@ -27,6 +27,8 @@ NEXT_ACTION={
  'DOCUMENTED_PRECONDITION_NOT_MET':'Do not treat the stated condition as satisfied. Verify the relevant state before proceeding.',
  'CLARIFY_PRECONDITION_STATE':'Clarify the missing state before proceeding.',
  'DRAFT_REVIEW_REQUIRED':'Review the draft against the selected source evidence.',
+ 'RETRIEVE_MORE':'Retrieve and review further supporting evidence or applicability mapping. Do not repeat questions already answered by the author.',
+ 'CLARIFY':'Clarify missing or disputed task context. Keep already reported information separate from independent verification.',
  'RETRIEVE_OR_CLARIFY':'Retrieve further supporting evidence or clarify the unsupported claim.',
 }
 def next_action(status,label="Next review action"):
@@ -49,11 +51,11 @@ def version_panel(session,judgment=None):
     r=bind_versions(q,judgment,cid) if judgment is not None else None
     roles={(m['start'],m['end']):m['role'] for m in r['reviewed_mentions']} if r else {}
     items=[]
-    for m in c['mentions']:
+    for ordinal,m in enumerate(c['mentions'],1):
         a,b=m['start'],m['end'];role=roles.get((a,b),'UNREVIEWED_MENTION')
-        items.append('<li><strong>'+esc(m['literal'])+'</strong> — '+esc(role)+'; character span '+esc(a)+':'+esc(b)+'<p>'+esc(q[max(0,a-70):a])+'<mark>'+esc(q[a:b])+'</mark>'+esc(q[b:b+70])+'</p></li>')
+        items.append('<li><strong>Mention '+esc(ordinal)+': '+esc(m['literal'])+'</strong> — '+esc(role)+'; character span '+esc(a)+':'+esc(b)+'<p>'+esc(q[max(0,a-70):a])+'<mark>'+esc(q[a:b])+'</mark>'+esc(q[b:b+70])+'</p></li>')
     out='<h2>Version mentions (not verified)</h2><p>Only adjacent numeric DataWedge mentions are detected. A mention may refer to a prior or comparison device, a document, a target, or even a number that is not a version. No automatic scope change or source applicability is implied.</p>'+('<ul>'+''.join(items)+'</ul>' if items else '<p>No matching explicit version mentions; this does not prove the version is unknown.</p>')
-    out+=dl({'question SHA-256':c['question_sha256'],'version mention SHA-256':c['mentions_sha256']})
+    out+=dl({'question SHA-256 (--question-trace)':c['question_sha256'],'version mention SHA-256 (--mentions-trace)':c['mentions_sha256']})
     if r:
         candidate=r['affected_reported_release_candidate'];out+=dl({'role review status':r['status'],'affected reported DataWedge release candidate':candidate if candidate else 'None / unresolved','role review trace':r['trace_sha256']})
         t=(session.get('review') or {}).get('task',{})

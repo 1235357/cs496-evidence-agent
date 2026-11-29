@@ -27,7 +27,7 @@ def _url(v,official=False):
             return False
         if official:return True
         if p.netloc=="stackoverflow.com":return bool(re.fullmatch(r"/questions/[1-9][0-9]*",p.path))
-        return bool(re.fullmatch(r"/content/[a-z0-9][a-z0-9-]*",p.path))
+        return bool(re.fullmatch(r"/(?:content/[a-z0-9][a-z0-9-]*|thread/[1-9][0-9]*)",p.path))
     except ValueError:
         return False
 
@@ -70,6 +70,7 @@ def admit(exposed,candidates):
         if not _ident(row,CANDIDATE):
             rows.append({"index":index,"status":"REJECTED","reasons":["INVALID_CANDIDATE_IDENTITY"]})
             continue
+        if urlsplit(row["source_url"]).netloc!="developer.zebra.com":reasons.append("CANDIDATE_SOURCE_NOT_ZEBRA_FORUM")
         if malformed:reasons.append("BATCH_HAS_INVALID_IDENTITY")
         if inconsistent_evidence:reasons.append("BATCH_HAS_INCOMPLETE_EVIDENCE_IDENTITY")
         for f in fields:

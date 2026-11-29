@@ -17,7 +17,7 @@ class RetrievalView(unittest.TestCase):
  def audit(self,page):
   p=Scan();p.feed(page);self.assertFalse(set(p.tags)&{'script','iframe','form','object','embed','img','a','link'});self.assertFalse(any(k.startswith('on') for k,v in p.attrs));self.assertIn("default-src 'none'",page);return p
  def test_unreviewed(self):
-  s,si=self.f.load();p=render(s,si);a=self.audit(p);self.assertIn('EVIDENCE_REVIEW_REQUIRED',p);self.assertIn('Candidate only',p);self.assertIn('Empty selection template',p);self.assertIn('Raw capture SHA-256',p);self.assertIn('omitted count',p);self.assertEqual(a.tags.count('table'),1)
+  s,si=self.f.load();p=render(s,si);a=self.audit(p);self.assertIn('EVIDENCE_REVIEW_REQUIRED',p);self.assertIn('Candidate only',p);self.assertIn('Empty selection template',p);self.assertIn('Raw capture SHA-256',p);self.assertIn('Selection: original:1',p);self.assertIn('retrieval trace (--trace)',p);self.assertIn('scope review SHA-256 (--scope-trace)',p);self.assertIn('omitted count',p);self.assertEqual(a.tags.count('table'),1)
  def test_exact_lane_selection(self):
   self.f.m['search']['operation_description']={'operation':'edition details','operation_review':'CALLER_ASSERTED'}
   s,si=self.f.load();r=candidates(s,si);j=r['selection_template'];j['items']=[dict(r['candidate_excerpts'][0]['selection_item'],review='CALLER_REVIEW_ASSERTED')]

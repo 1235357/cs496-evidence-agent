@@ -4,6 +4,7 @@ import test_retrieval_cli as fixtures
 from retrieval_cli import candidates
 from reviewer_handoff import build
 from writer_intake import _candidate,_group,write_report
+from test_editorial_view import Elements
 from retrieval_review import digest
 class WriterIntake(unittest.TestCase):
     def setUp(self):
@@ -21,6 +22,20 @@ class WriterIntake(unittest.TestCase):
         self.assertEqual(len(receipt['input']['cases']),1)
         self.assertEqual(json.loads((out/'COMPLETE.json').read_text()),receipt)
         self.assertFalse(receipt['publication_approved'])
+        h=(out/'writer-candidates.html').read_text()
+        expected=_group([(self.h,self.j)])
+        actual=json.loads((out/'writer-candidates.json').read_text())
+        self.assertEqual(actual,expected)
+        self.assertIn(expected['records'][0]['review_trace_sha256'],h)
+        self.assertIn(expected['records'][0]['question_sha256'],h)
+        phtml=Elements();phtml.feed(h)
+        self.assertFalse(any(t in ('script','form','iframe') for t,_ in phtml.tags))
+        self.assertIn('Caller-asserted families',h)
+        no=copy.deepcopy(self.j);no.update(verdict='NO_EDIT',family=None,category=None,binding=None,proposed_text=None);j.write_text(json.dumps(no));out2=p/'out-no-edit'
+        receipt2=write_report(iter([(p/'manifest.json',e,None,j)]),out2)
+        self.assertFalse(receipt2['publication_approved'])
+        self.assertEqual(json.loads((out2/'writer-candidates.json').read_text()),_group([(self.h,no)]))
+        self.assertIn(self.h['trace_sha256'],(out2/'writer-candidates.html').read_text())
     def test_no_edit(self):
         j=copy.deepcopy(self.j);j.update(verdict='NO_EDIT',family=None,category=None,binding=None,proposed_text=None)
         self.assertEqual(len(_group([(self.h,j)])['no_edit']),1)

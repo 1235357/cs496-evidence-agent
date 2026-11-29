@@ -55,6 +55,22 @@ class RetrievalView(unittest.TestCase):
  def test_uncertain_scope_not_validated(self):
   self.f.session['review']['task']['intent']='UNCERTAIN'
   s,si=self.f.load();p=render(s,si);self.assertIn('not a validated complete task',p);self.assertIn('Clarify the operation',p)
+ def version_inputs(self):
+  import hashlib
+  q='中 <img> DataWedge 15.0.9 on this device; docs DataWedge 15.0.'
+  self.f.session['question']=q;h=hashlib.sha256(q.encode()).hexdigest();self.f.session['prediction']['question_sha256']=h;self.f.session['review']['question_sha256']=h
+  return self.f.load()
+ def test_version_panel_no_role(self):
+  s,si=self.version_inputs();p=render(s,si);self.audit(p);self.assertIn('Version mentions (not verified)',p);self.assertIn('UNREVIEWED_MENTION',p);self.assertIn('Empty role judgment template',p);self.assertIn('character span 18:24',p);self.assertIn('&lt;img&gt;',p)
+ def test_version_role_no_scope_mutation(self):
+  from version_role_review import inspect
+  from copy import deepcopy
+  s,si=self.version_inputs();original=deepcopy(s);c=inspect(s['question'],s['case_id']);j={'case_id':s['case_id'],'question_sha256':c['question_sha256'],'mentions_sha256':c['mentions_sha256'],'review':'CALLER_ASSERTED','assignments':[dict(start=m['start'],end=m['end'],literal=m['literal'],role=r) for m,r in zip(c['mentions'],('AFFECTED_REPORTED','DOCUMENT_REFERENCE'))]}
+  p=render(s,si,version_judgment=j);self.audit(p);self.assertEqual(s,original);self.assertIn('15.0.9',p);self.assertIn('DOCUMENT_REFERENCE',p);self.assertIn('Review scope manually',p);self.assertIn('Unknown / not supplied',p)
+  j['case_id']='wrong'
+  with self.assertRaises(ValueError):render(s,si,version_judgment=j)
+ def test_null_version_role_cli(self):
+  self.f.load();jp=self.f.p/'v.json';jp.write_text('null');res=subprocess.run([sys.executable,str(Path(__file__).with_name('retrieval_view.py')),str(self.f.p/'manifest.json'),'--version-role-judgment',str(jp)],capture_output=True,timeout=15);self.assertNotEqual(res.returncode,0);self.assertEqual(res.stdout,b'')
  def test_prerequisite_summary_unknown(self):
   from retrieval_view import decision_summary
   p=decision_summary({'status':'CLARIFY_PRECONDITION_STATE','support_result':{'precondition_result':{'bindings':[{'state_key':'ready','expected':True,'observed':None,'condition':'UNKNOWN','url':'https://example.test/','excerpt_sha256':'a'*64}]}}})

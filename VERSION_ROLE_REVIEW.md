@@ -15,3 +15,13 @@ python retrieval_view.py manifest.json --version-role-judgment role-judgment.jso
 ```
 
 The HTML is private and inert (no remote links/scripts/forms). Use a new output filename; existing files may otherwise be overwritten by shell redirection. The role judgment is separate from `--judgment` evidence selection; do not substitute one for the other.
+
+## Guided judgment without copying span JSON
+The version panel now numbers detected mentions in their displayed order and labels both trace digests. Inspect the numbered context, then explicitly assign roles:
+
+```sh
+python review_version_roles.py manifest.json --question-trace EXACT_QUESTION_SHA256 --mentions-trace EXACT_MENTION_SHA256 --assign 1:AFFECTED_REPORTED --assign 2:COMPARISON_REPORTED --assert-roles > new-role-judgment.json
+python version_role_review.py bind manifest.json --judgment new-role-judgment.json
+```
+
+The example is not a default role assignment. Select only roles you have actually inspected. The helper reconstructs exact spans/literals from the current manifest and reuses the existing binder. An old list/case or duplicate ordinal fails; partial, uncertain or conflicting assignments retain the binder's unresolved status. This creates only a caller judgment and never changes scope, verifies a device, selects an edition, or grants approval. Use a new filename.

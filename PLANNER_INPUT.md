@@ -16,3 +16,13 @@ python planner_replay.py manifest.json --upstream-dir /path/to/upstream/classroo
 ```
 
 The runner binds both upstream JavaScript files by SHA-256, runs the deterministic planner in a temporary directory, verifies its response identity, source selection and exact clarification questions, and writes input/output and COMPLETE.json using the private workbench convention. It records source manifest, registry, capture and optional evidence judgment hashes. Exact selected URL matches are marked locally captured; unmatched URLs are not captured. Neither is an applicability or authenticity judgment. No device, model, network retrieval or publication is performed. A missing or inconsistent receipt is not a completed replay. Keep the bundle private.
+
+## Combined reviewed case and offline plan
+
+For unresolved runtime/planning cases with an explicit local evidence judgment, avoid selecting the same sources twice:
+
+```sh
+python combined_review.py manifest.json --judgment judgment.json --upstream-dir /path/to/upstream/classroom --output NEW_PRIVATE_DIRECTORY
+```
+
+Optionally supply `--version-role-judgment` if roles were separately reviewed. The runner reads the original manifest once, recomputes the reviewer handoff and planner input, and derives the complete unique article URL list from explicitly judged passages in first-selected order. It rejects zero or more than two articles, conflicting reviewed scope, and unsupported purposes rather than silently selecting/truncating evidence. Standalone review and planner replay remain available for other cases. The private bundle includes the handoff, planner input/output, exact selected bindings, and a final completion marker. The combined status means that the workflow produced a clarification, not a supported answer. The local disposition and upstream state remain separate. No retrieval from remote sites, model inference, device execution, source authenticity or applicability confirmation, or approval is performed.

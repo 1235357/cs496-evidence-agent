@@ -19,7 +19,7 @@ python case_workbench.py inspect manifest.json --output new-inspection
 python case_workbench.py review manifest.json --judgment reviewed-judgment.json --output new-handoff
 ```
 
-For a multi-case offline triage queue, see [BATCH_REVIEW.md](BATCH_REVIEW.md).
+For a multi-case offline triage queue, see [BATCH_REVIEW.md](BATCH_REVIEW.md). The [bounded live draft batch](BATCH_API.md) uses explicit eligible ordinals and an approved provider, with no automatic retry.
 
 Open `new-inspection/review.html` and `new-handoff/handoff.html` locally; keep generated outputs private. Read [CASE_WORKBENCH.md](CASE_WORKBENCH.md) for optional version roles and completion checks. Do not open raw captures as active webpages.
 

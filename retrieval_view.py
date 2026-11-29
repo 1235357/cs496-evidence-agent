@@ -1,0 +1,52 @@
+"""Render a local retrieval workflow as inert, human-readable HTML.
+
+Recomputes from the original manifest and optional explicit judgment. Does not
+read an exported receipt as authority. No network, script, device or mutation.
+"""
+import argparse, html, json, sys
+from pathlib import Path
+from retrieval_cli import load_manifest, candidates, read_json
+from retrieval_review import run as review_run
+
+STYLE='''*{box-sizing:border-box}body{margin:0;background:#f5f8fa;color:#192a37;font:1rem/1.55 system-ui,sans-serif}main{max-width:100rem;margin:auto;padding:clamp(1rem,3vw,2.5rem)}h1{line-height:1.2;font-size:clamp(1.6rem,4vw,2.4rem)}h2{margin-top:2rem}.notice{background:#fff8e8;border-left:.35rem solid #a34a20;padding:1rem}.scroll{overflow:auto;background:#fff;border:1px solid #c8d4dc;border-radius:.4rem}table{border-collapse:collapse;width:100%;min-width:65rem}caption{text-align:left;background:#eef4f5;padding:.8rem;font-weight:700}th,td{padding:.75rem;border-bottom:1px solid #c8d4dc;vertical-align:top;text-align:left;overflow-wrap:anywhere}thead th{background:#dcecef;position:sticky;top:0}td:nth-child(2){min-width:17rem}td:nth-child(3){min-width:25rem}td:nth-child(4){min-width:18rem}small{display:block;color:#405363}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef4f5;padding:.8rem;font:inherit}code{overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600;color:#00666c}summary:focus-visible,.scroll:focus-visible{outline:3px solid #b64b14;outline-offset:3px}dt{font-weight:bold}dd{margin:0 0 .5rem;color:#405363;overflow-wrap:anywhere}footer{color:#405363;font-size:.9rem;margin-top:1rem}@media print{body{background:#fff}.scroll{overflow:visible}table{min-width:0;table-layout:fixed;font-size:9pt}td:nth-child(n){min-width:0}thead th{position:static}}'''
+def esc(v):return html.escape(str(v),quote=True)
+def block(obj):return '<pre>'+esc(json.dumps(obj,ensure_ascii=False,indent=2))+'</pre>'
+def dl(obj):return '<dl>'+''.join('<dt>'+esc(k.replace('_',' '))+'</dt><dd>'+esc(v)+'</dd>' for k,v in obj.items())+'</dl>'
+def render(session,si,judgment=None):
+    search=candidates(session,si)
+    review=None
+    if judgment is not None:
+        if not isinstance(judgment,dict) or set(judgment)!={'selection','preconditions','draft_review'}:raise ValueError('explicit judgment fields required')
+        review=review_run(session=session,search_input=si,**judgment)
+        if not search['receipt'] or search['receipt']['trace_sha256']!=review['retrieval_trace_sha256']:raise ValueError('retrieval trace mismatch')
+    chosen=set()
+    if review:
+        chosen={(x['lane'],x['url'],x['anchor'],x['text_sha256'],x['capture_blob']) for x in review['section_bindings']}
+    sections=[]
+    receipt=search['receipt']; lanes=({'original':receipt} if receipt and receipt.get('schema')=='section-search/v1' else {k:receipt[k] for k in ('original','expanded')} if receipt else {})
+    for lane in ('original','expanded'):
+        if lane not in lanes:continue
+        lr=lanes[lane]; info=dl({k:lr[k] for k in ('product','version','status','candidate_count','omitted_count','top_score_tied','trace_sha256') if k in lr}); raw_by_url={x['url']:x['sha256'] for x in lr.get('input_captures',[])}
+        rows=[]
+        for c in search['candidate_excerpts']:
+            item=c['selection_item']
+            if item['lane']!=lane:continue
+            key=tuple(item[k] for k in ('lane','url','anchor','text_sha256','capture_blob'))
+            selected='Caller asserted relevance' if key in chosen else 'Candidate only'
+            rows.append('<tr><th scope="row">'+esc(c['rank'])+'<small>'+esc(selected)+'</small></th><td><strong>'+esc(c['title'])+'</strong><small>'+esc(item['url'])+' #'+esc(item['anchor'])+'</small><small>Source metadata: '+esc(c['source_kind_caller_metadata'] or 'unspecified')+'</small></td><td><p>'+esc(c['excerpt'])+'</p></td><td><details><summary>Identity and selection item</summary>'+block(item)+'<p>Raw capture SHA-256: <code>'+esc(raw_by_url[item['url']])+'</code></p></details></td></tr>')
+        sections.append('<h3>'+lane.title()+' search status</h3>'+info)
+        if rows:sections.append('<div class="scroll" role="region" tabindex="0" aria-label="'+lane+' candidate ranking"><table><caption>'+lane.title()+' candidate ranking</caption><thead><tr><th scope="col">Rank / status</th><th scope="col">Source and anchor</th><th scope="col">Normalized excerpt</th><th scope="col">Selection identity</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div>')
+    operation=''
+    if receipt and receipt.get('schema')=='operation-search/v1':operation='<p><strong>Caller operation description:</strong> '+esc(receipt['operation'])+' (caller asserted; not independently verified).</p>'
+    decision='<p>No judgment was supplied. A reviewer must examine the candidates and prepare the separate judgment file.</p>'
+    if review:
+        decision='<h3>Decision: '+esc(review['status'])+'</h3><p>Selected passage relevance and any claim or prerequisite judgment are caller assertions. Source authenticity, semantic entailment, independent review and answer approval remain unverified.</p>'+dl({k:review[k] for k in ('retrieval_trace_sha256','selection_sha256','archive_trace_sha256','trace_sha256')})+'<details><summary>Exact selected passages</summary>'+block(review['section_bindings'])+'</details><details><summary>Full deterministic decision receipt</summary>'+block(review['support_result'])+'</details>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>Evidence retrieval review</title><style>'+STYLE+'</style></head><body><main><h1>Evidence retrieval review</h1><p class="notice"><strong>Not an approved answer or published revision.</strong> Local output only. No network, model inference, device validation, approval or publication is performed by this view.</p><h2>Case and question</h2>'+dl({'case ID':search['case_id'],'question':session['question'],'question SHA-256':search['question_sha256'],'search status':search['status'],'retrieval trace':receipt['trace_sha256'] if receipt else 'none'})+operation+'<h2>Candidate evidence</h2>'+''.join(sections)+('' if search['candidate_excerpts'] else '<p>No candidate sections were produced. Follow the search status; do not infer evidence.</p>')+('<details><summary>Empty selection template (copy for manual review)</summary>'+block(search['selection_template'])+'</details>' if search['selection_template'] else '')+'<h2>Reviewed support decision</h2>'+decision+'<footer>Sources are displayed as text only; no active remote links. Keep the HTML private if its input contains non-public material. Candidate and review data are recomputed, not authenticated by this view.</footer></main></body></html>\n'
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('manifest',type=Path);p.add_argument('--judgment',type=Path);args=p.parse_args()
+    try:
+        session,si=load_manifest(args.manifest);j=read_json(args.judgment) if args.judgment else None
+        if args.judgment and j is None:raise ValueError('explicit judgment object required')
+        page=render(session,si,j);sys.stdout.buffer.write(page.encode('utf-8'))
+    except (OSError,ValueError,TypeError,KeyError,UnicodeError,RecursionError) as e:raise SystemExit('invalid retrieval view input: '+str(e)) from None
+if __name__=='__main__':main()

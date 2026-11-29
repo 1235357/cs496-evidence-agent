@@ -31,7 +31,7 @@ See [API_WORKBENCH.md](API_WORKBENCH.md) and [API_AGENT.md](API_AGENT.md). Block
 
 ### Reproduce local model diagnostics
 
-The optional local-model development experiments require PyTorch and Transformers, a local compatible model checkpoint, and an authorized RTX 3090. No keys or model weights are provided.
+The optional local-model development experiments require PyTorch and Transformers, a local compatible model checkpoint, and an authorized RTX 3090. No keys or model weights are provided. An optional synthetic frozen-base adapter training-runtime check is documented in [LORA_SMOKE.md](LORA_SMOKE.md); it is not domain-training evidence.
 
 ```sh
 python compare.py --model-dir /path/to/local/checkpoint --case dev-stagenow-mx --max-new-tokens 192 --output dev-comparison.jsonl

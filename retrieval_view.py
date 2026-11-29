@@ -39,7 +39,11 @@ def next_action(status,label="Next review action",manual=False):
 def decision_summary(review):
     result=review['support_result']; out=next_action(review['status'])
     pre=result.get('precondition_result')
-    if pre and pre.get('bindings'):
+    if pre and pre.get('schema')=='typed-document-precondition/v1':
+        out+='<h4>Caller-asserted typed prerequisite comparison (not device telemetry)</h4>'
+        for b in pre['typed_comparisons']:
+            out+=dl({'state key':b['state_key'],'comparison rule':b['kind'],'expected by reviewed rule':b['expected'],'caller-reported state':b['reported'] if b['reported'] is not None else 'Unknown / not supplied','condition':('Unknown' if b['comparison'] is None else 'Satisfied' if b['comparison'] else 'Not met'),'source':b['url'],'excerpt SHA-256':b['excerpt_sha256']})
+    elif pre and pre.get('bindings'):
         out+='<h4>Caller-asserted prerequisite comparison (not device telemetry)</h4>'
         for b in pre['bindings']:
             out+=dl({'state key':b['state_key'],'expected by reviewed rule':b['expected'],'caller-stated state':b['observed'] if b['observed'] is not None else 'Unknown / not supplied','condition':b['condition'],'source':b['url'],'excerpt SHA-256':b['excerpt_sha256']})

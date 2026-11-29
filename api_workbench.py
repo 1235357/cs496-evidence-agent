@@ -33,6 +33,9 @@ def payload_from_handoff(h):
         passages.append(f'[{label}] '+p['excerpt'])
     scope=h['scope']
     context='Caller-reviewed document scope: '+json.dumps({k:scope.get(k) for k in ('product','document_edition','operation','intent','installed_release','target_release')},sort_keys=True,ensure_ascii=False)+'\nCaller-reviewed prerequisite route: '+str(h['caller_precondition_result']['status'])+'. This is document interpretation, not verified runtime/device behavior.'
+    pre=h['caller_precondition_result']
+    if pre.get('schema')=='typed-document-precondition/v1':
+        context+='\nCaller-reviewed prerequisite comparisons (reported, not device verified): '+json.dumps(pre['typed_comparisons'],sort_keys=True,ensure_ascii=False)
     evidence=context+'\n\n'+'\n\n'.join(passages)
     return {'question':h['question'],'evidence':evidence,'bindings':source_map}
 

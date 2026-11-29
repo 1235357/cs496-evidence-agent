@@ -7,6 +7,7 @@ import hashlib,json
 from run_agent import canonical
 from support_session import run_session
 from precondition_policy import run as check_preconditions
+from typed_precondition import run as check_typed_preconditions
 from review_outcome import run as check_draft
 
 def digest(x):
@@ -34,6 +35,16 @@ def run(payload):
             precondition['trace_sha256']=digest(precondition)
         elif p['mode']=='CHECK_RULES':
             precondition=check_preconditions({**scoped,'evidence':session['evidence'],'requirements':p['requirements'],'state':p['state']})
+        elif p['mode']=='CHECK_TYPED_RULES':
+            if not isinstance(p['requirements'],list) or not isinstance(p['state'],dict):raise ValueError('typed prerequisite inputs required')
+            # Reserved scope versions cannot be supplied independently of caller-reviewed task scope.
+            for key in ('installed_release','target_release'):
+                matching=[r for r in p['requirements'] if isinstance(r,dict) and r.get('state_key')==key]
+                if matching:
+                    if any(r.get('kind')!='VERSION_AT_LEAST' for r in matching):raise ValueError('reserved release key requires numeric version rule')
+                    if p['state'].get(key)!=task.get(key):raise ValueError('reported version disagrees with reviewed scope')
+                elif key in p['state']:raise ValueError('unrecognized release observation')
+            precondition=check_typed_preconditions({**scoped,'evidence':session['evidence'],'requirements':p['requirements'],'state':p['state']})
         else:raise ValueError('unknown prerequisite mode')
         result['precondition_result']=precondition;result['status']=precondition['status']
         if precondition['status'] not in ('REVIEW_CANDIDATE_PRECONDITIONS_MET','REVIEW_CANDIDATE_DOCUMENT_ONLY'):

@@ -1,0 +1,144 @@
+"""Run a model draft only after the exact reviewed local evidence workflow permits it."""
+import argparse, hashlib, json, os
+from pathlib import Path
+from api_agent import Provider, run as request_draft, check_token, checked_strings, endpoint, digest as api_digest
+from structured_intake import run as bind
+from case_workbench import json_bytes, MAX_OUTPUT
+from retrieval_cli import load_manifest, read_json
+from retrieval_review import digest
+from reviewer_handoff import build, render
+from html import escape
+
+def plan(session, search_input, judgment, role_judgment=None):
+    if not isinstance(judgment,dict) or judgment.get('draft_review') is not None:
+        raise ValueError('fresh explicit evidence judgment without existing draft required')
+    if role_judgment is not None and not isinstance(role_judgment,dict):
+        raise ValueError('role judgment must be an explicit object')
+    h=build(session,search_input,judgment=judgment,role_judgment=role_judgment)
+    if h['scope_mismatch'] or h['status']!='DRAFT_REVIEW_REQUIRED':
+        return h,None
+    return h,payload_from_handoff(h)
+
+def payload_from_handoff(h):
+    if h['scope_mismatch'] or h['status']!='DRAFT_REVIEW_REQUIRED' or not h['decision_trace_sha256'] or not h['selected_passages'] or h['caller_draft_result'] is not None:
+        raise ValueError('reviewed evidence missing or existing draft present')
+    source_map={}; passages=[]
+    for i,p in enumerate(h['selected_passages'],1):
+        binding=p['binding'];label='S'+str(i)
+        if not binding['anchor'] or '#' in binding['url'] or '#' in binding['anchor']:
+            raise ValueError('unambiguous selected section required')
+        source=binding['url']+'#'+binding['anchor']
+        if source in source_map.values():raise ValueError('duplicate selected section')
+        source_map[label]=source
+        passages.append(f'[{label}] '+p['excerpt'])
+    scope=h['scope']
+    context='Caller-reviewed document scope: '+json.dumps({k:scope.get(k) for k in ('product','document_edition','operation','intent','installed_release','target_release')},sort_keys=True,ensure_ascii=False)+'\nCaller-reviewed prerequisite route: '+str(h['caller_precondition_result']['status'])+'. This is document interpretation, not verified runtime/device behavior.'
+    evidence=context+'\n\n'+'\n\n'.join(passages)
+    return {'question':h['question'],'evidence':evidence,'bindings':source_map}
+
+def review_page(h,r):
+    status='BLOCKED_SCOPE_MISMATCH' if h['scope_mismatch'] else h['status']
+    if r is not None: status=r['status']
+    def esc(x):return escape(str(x),quote=True)
+    body='<p><strong>Outcome:</strong> '+esc(status)+'</p><p>'+esc(h['question'])+'</p>'
+    if r is not None:
+        body+='<h2>Model draft</h2><p>Provider outcome: '+esc(r['provider_outcome'])+'</p>'
+        review=r.get('review')
+        if review and review.get('projection'):
+            body+='<pre>'+esc(review['projection'])+'</pre>'
+        else:body+='<p>No accepted structured draft.</p>'
+    else:body+='<p>No model API request: '+esc(h['next_action'])+'</p>'
+    body+='<h2>Caller-reviewed evidence</h2>'
+    for p in h['selected_passages']:
+        b=p['binding'];body+='<article><h3>'+esc(p['title'])+'</h3><p>'+esc(b['url']+'#'+b['anchor'])+'</p><pre>'+esc(p['excerpt'])+'</pre></article>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;"><meta name="referrer" content="no-referrer"><title>Evidence review candidate</title><style>body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#172a36;background:#f5f8fa}main{max-width:70rem;margin:auto;padding:clamp(1rem,3vw,2rem)}article,pre{background:white;border:1px solid #c8d6dc;padding:1rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}p{overflow-wrap:anywhere}</style></head><body><main><h1>Evidence review candidate</h1><p><strong>Not approved for technical advice, device action or publication.</strong></p>'+body+'</main></body></html>\n'
+
+def valid_draft_receipt(r,payload,config_hash):
+    if not isinstance(r,dict) or r.get('schema')!='api-agent-draft/v1' or r.get('trace_sha256')!=api_digest(json.dumps({k:v for k,v in r.items() if k!='trace_sha256'},sort_keys=True,ensure_ascii=False)):
+        return False
+    if any(r.get(k) is not False for k in ('answer_approved','publication_approved','execution_approved','semantic_entailment_verified','automatic_replay')) or r.get('provider_config_sha256')!=config_hash or r.get('question_sha256')!=api_digest(payload['question']) or r.get('evidence_sha256')!=api_digest(payload['evidence']):
+        return False
+    review=r.get('review')
+    if r.get('provider_outcome')!='COMPLETED':return review is None and r.get('status')=='ESCALATE_PROVIDER_FAILURE'
+    return isinstance(review,dict) and review.get('status')==r.get('status') and review.get('binding_map')==payload['bindings'] and all(review.get(k) is False for k in ('answer_approved','publication_approved','semantic_entailment_verified'))
+
+def record(session, search_input, judgment, role_judgment, provider, output, *, token=None):
+    h,payload=plan(session,search_input,judgment,role_judgment)
+    check_token(token)
+    if checked_strings((h,payload),token):raise ValueError('credential present in workbench input')
+    config_hash=None; payload_hash=None
+    if payload is not None:
+        endpoint(provider)
+        if checked_strings((provider.base_url,provider.model),token):raise ValueError('credential present in configuration')
+        if token and provider.base_url.startswith('http://') and endpoint(provider)[0].hostname not in ('127.0.0.1','localhost','::1'):raise ValueError('credential over plaintext')
+        bind({'question_sha256':api_digest(payload['question']),'evidence_sha256':api_digest(payload['evidence']),'draft':'PRECHECK_ONLY','finish_reason':'OTHER','answer_approved':False},**payload)
+        config_hash=api_digest(json.dumps({'base_url':provider.base_url,'model':provider.model,'timeout':provider.timeout,'max_tokens':provider.max_tokens,'allow_plain_http':provider.allow_plain_http},sort_keys=True))
+        payload_hash=digest(payload)
+    output.mkdir(exist_ok=False)
+    started={'schema':'api-workbench-reservation/v1','case_id':h['case_id'],'handoff_trace_sha256':h['trace_sha256'],'scope_status':h['status'],'provider_request_planned':payload is not None,'payload_sha256':payload_hash,'provider_config_sha256':config_hash,'automatic_replay':False,'answer_approved':False}
+    started_bytes=json_bytes(started)
+    (output/'STARTED.json').write_bytes(started_bytes)
+    files={'reviewed-handoff.json':json_bytes(h),'reviewed-handoff.html':render(h).encode('utf-8')}
+    r=None
+    if payload is None:
+        status='BLOCKED_SCOPE_MISMATCH' if h['scope_mismatch'] else h['status']
+        attempted=False
+        provider_outcome='NOT_RUN'
+    else:
+        r=request_draft(provider,**payload,token=token)
+        if not valid_draft_receipt(r,payload,config_hash):raise ValueError('draft receipt not bound to reserved input')
+        status=r['status']; attempted=True; provider_outcome=r['provider_outcome']
+        files['api-draft-receipt.json']=json_bytes(r)
+        # A source label rebind is not claim adjudication. Preserve exact passage identity.
+        alignment={'schema':'api-workbench-alignment/v1','handoff_trace_sha256':h['trace_sha256'],'draft_trace_sha256':r['trace_sha256'],'question_sha256':h['question_sha256'],'payload_sha256':digest(payload),'source_label_bindings':payload['bindings'],'selected_section_bindings':[p['binding'] for p in h['selected_passages']],'answer_approved':False,'publication_approved':False}
+        files['alignment.json']=json_bytes(alignment)
+    files['review.html']=review_page(h,r).encode('utf-8')
+    if sum(map(len,files.values()))>MAX_OUTPUT:raise ValueError('bundle too large')
+    complete={'schema':'api-workbench/v1','case_id':h['case_id'],'handoff_trace_sha256':h['trace_sha256'],'scope_status':h['status'],'status':status,'reservation_sha256':hashlib.sha256(started_bytes).hexdigest(),'payload_sha256':payload_hash,'provider_config_sha256':config_hash,'provider_request_attempted':attempted,'provider_outcome':provider_outcome,'automatic_replay':False,'answer_approved':False,'publication_approved':False,'device_verified':False,'semantic_entailment_verified':False,'files':{k:{'sha256':hashlib.sha256(v).hexdigest(),'bytes':len(v)} for k,v in sorted(files.items())}}
+    complete['trace_sha256']=digest(complete)
+    for k,v in files.items():
+        with (output/k).open('xb') as file:file.write(v)
+    with (output/'COMPLETE.json').open('xb') as file:file.write(json_bytes(complete))
+    return complete
+
+def verify(directory):
+    def read(name,limit=MAX_OUTPUT):
+        p=directory/name
+        if not p.is_file() or p.is_symlink() or p.stat().st_size>limit:raise ValueError('missing or invalid bundle member')
+        return p.read_bytes()
+    c=json.loads(read('COMPLETE.json'))
+    if c.get('schema')!='api-workbench/v1' or c.get('trace_sha256')!=digest({k:v for k,v in c.items() if k!='trace_sha256'}) or c.get('answer_approved') is not False or any(c.get(k) is not False for k in ('publication_approved','device_verified','semantic_entailment_verified')):
+        raise ValueError('completion mismatch')
+    start_bytes=read('STARTED.json'); start=json.loads(start_bytes)
+    if hashlib.sha256(start_bytes).hexdigest()!=c['reservation_sha256'] or start.get('schema')!='api-workbench-reservation/v1' or type(c.get('provider_request_attempted')) is not bool or start.get('provider_request_planned') is not c['provider_request_attempted'] or any(start.get(k)!=c.get(k) for k in ('case_id','handoff_trace_sha256','scope_status','payload_sha256','provider_config_sha256')) or start.get('automatic_replay') is not False or c.get('automatic_replay') is not False or start.get('answer_approved') is not False:
+        raise ValueError('reservation mismatch')
+    names={'reviewed-handoff.json','reviewed-handoff.html','review.html'}
+    if c['provider_request_attempted']:names|={'api-draft-receipt.json','alignment.json'}
+    if set(c['files'])!=names or {p.name for p in directory.iterdir()}!=names|{'STARTED.json','COMPLETE.json'}:raise ValueError('bundle members mismatch')
+    for name in names:
+        b=read(name);m=c['files'][name]
+        if m!={'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)}:raise ValueError('bundle content mismatch')
+    h=json.loads(read('reviewed-handoff.json'))
+    if h.get('trace_sha256')!=c['handoff_trace_sha256'] or h.get('trace_sha256')!=digest({k:v for k,v in h.items() if k!='trace_sha256'}) or h.get('case_id')!=c['case_id'] or h.get('status')!=c['scope_status'] or h.get('answer_approved') is not False:
+        raise ValueError('handoff mismatch')
+    if c['provider_request_attempted']:
+        r=json.loads(read('api-draft-receipt.json'));a=json.loads(read('alignment.json'))
+        payload=payload_from_handoff(h);expected=payload['bindings']
+        if not valid_draft_receipt(r,payload,c['provider_config_sha256']) or r.get('status')!=c['status'] or r.get('provider_outcome')!=c['provider_outcome']:
+            raise ValueError('draft mismatch')
+        if digest(payload)!=c['payload_sha256'] or r.get('question_sha256')!=api_digest(payload['question']) or r.get('evidence_sha256')!=api_digest(payload['evidence']):raise ValueError('reserved payload mismatch')
+        if a.get('draft_trace_sha256')!=r['trace_sha256'] or a.get('handoff_trace_sha256')!=h['trace_sha256'] or a.get('payload_sha256')!=c['payload_sha256'] or a.get('source_label_bindings')!=expected or a.get('selected_section_bindings')!=[p['binding'] for p in h['selected_passages']] or a.get('answer_approved') is not False or a.get('publication_approved') is not False:
+            raise ValueError('alignment mismatch')
+    elif c['provider_outcome']!='NOT_RUN' or c['payload_sha256'] is not None or c['provider_config_sha256'] is not None:
+        raise ValueError('unexpected provider outcome')
+    return c
+
+def main():
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--version-role-judgment',type=Path);a.add_argument('--output',required=True,type=Path);a.add_argument('--base-url',required=True);a.add_argument('--model',required=True);a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=512)
+    t=a.parse_args()
+    try:
+        s,i=load_manifest(t.manifest);j=read_json(t.judgment);v=read_json(t.version_role_judgment) if t.version_role_judgment else None
+        r=record(s,i,j,v,Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens),t.output,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
+        print(json.dumps(r,ensure_ascii=False,indent=2))
+    except (ValueError,TypeError,KeyError,OSError,UnicodeError,RecursionError) as e:raise SystemExit('workbench incomplete: '+type(e).__name__) from None
+if __name__=='__main__':main()

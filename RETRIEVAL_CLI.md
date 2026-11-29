@@ -38,3 +38,6 @@ Review recomputes both retrieval and selected section identities from the local 
 ## Limits
 
 Use only captures you are authorized to handle. This is a trusted local work-directory tool, not a sandbox for hostile concurrent filesystem changes. Keep genuine customer materials, credentials, raw forum data, and model weights outside the public repository. No deployment or customer acceptance is implied by a local CLI run.
+
+### Candidate extension: explicit model NOT_RUN
+A manifest may contain `"prediction": null` when inference has not run. Missing field or invalid non-null predictions remain rejected. No inferred intent or model identity is synthesized; scope remains separately caller asserted. The support-session, private reviewer handoff and scope handoff use v2 for this mode with explicit `model_inference_status: NOT_RUN`. Historical non-null model receipts retain v1. The retrieval view labels model inference NOT_RUN and agreement not applicable. This isolated candidate requires independent review and consumer compatibility checks before release.

@@ -32,4 +32,10 @@ class Roles(unittest.TestCase):
  def test_invalid_case_id(self):
   for cid in (None,'',' '*10,'x'*257):
    with self.assertRaises(ValueError):inspect('DataWedge 15.0.9.',cid)
+ def test_api_context_does_not_supply_scope(self):
+  q='DataWedge 8.1 intents, installed DataWedge 8.1.39, docs DataWedge 8.1.'
+  h=bind(q,self.make(q,['API_CONTEXT_REPORTED','AFFECTED_REPORTED','DOCUMENT_REFERENCE']),'case');self.assertEqual(h['schema'],'version-role-review/v2');self.assertEqual(h['affected_reported_release_candidate'],'8.1.39');self.assertFalse(h['scope_modified']);self.assertFalse(h['source_applicability_reviewed']);self.assertFalse(h['device_verified'])
+  h=bind(q,self.make(q,['API_CONTEXT_REPORTED','OTHER_OR_UNCERTAIN','DOCUMENT_REFERENCE']),'case');self.assertIsNone(h['affected_reported_release_candidate']);self.assertEqual(h['status'],'ROLE_UNCERTAINTY_REMAINS')
+  q='DataWedge 8.1 intents only.';h=bind(q,self.make(q,['API_CONTEXT_REPORTED']),'case');self.assertIsNone(h['affected_reported_release_candidate'])
+  q='DataWedge 8.1.39 installed.';h=bind(q,self.make(q,['AFFECTED_REPORTED']),'case');self.assertEqual(h['schema'],'version-role-review/v1')
 if __name__=='__main__':unittest.main()

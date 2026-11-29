@@ -36,8 +36,10 @@ def confined(base,name,cap):
     if not p.is_relative_to(base) or not p.is_file() or p.stat().st_size>cap:raise ValueError('file not within bounded manifest directory')
     return p
 
-def load_manifest(path):
-    path=path.resolve();base=path.parent;m=read_json(path)
+def load_manifest(path, *, include_manifest_sha256=False):
+    import hashlib
+    path=path.resolve();base=path.parent;raw_manifest=bounded_bytes(path,512000)
+    m=json.loads(raw_manifest.decode('utf-8'),object_pairs_hook=_unique,parse_constant=invalid_constant,parse_float=finite_float)
     if not isinstance(m,dict) or set(m)!={'session','search'}:raise ValueError('invalid manifest fields')
     s=m['session'];spec=m['search']
     if not isinstance(s,dict) or set(s)!={'case_id','question','prediction','review','conflict'}:raise ValueError('invalid session fields')
@@ -49,7 +51,8 @@ def load_manifest(path):
         if not isinstance(r,dict) or set(r)!={'url','path'}:raise ValueError('invalid capture spec')
         p=confined(base,r['path'],8_000_000);raw=bounded_bytes(p,min(8_000_000,32_000_000-total));total+=len(raw)
         captures.append({'url':r['url'],'raw':raw})
-    return s,dict(revision=spec['revision'],registry=registry,captures=captures,limit=spec['limit'],operation_description=spec['operation_description'])
+    result=s,dict(revision=spec['revision'],registry=registry,captures=captures,limit=spec['limit'],operation_description=spec['operation_description'])
+    return (*result,hashlib.sha256(raw_manifest).hexdigest()) if include_manifest_sha256 else result
 
 def candidates(session,search_input):
     initial=run_session(dict(session,evidence=[]))

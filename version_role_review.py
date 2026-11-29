@@ -6,7 +6,7 @@ Unselected mentions remain unresolved. This module never modifies task scope.
 from version_mentions import mentions
 from retrieval_review import digest
 from copy import deepcopy
-ROLES={'AFFECTED_REPORTED','PREVIOUS_REPORTED','COMPARISON_REPORTED','DOCUMENT_REFERENCE','PLANNED_TARGET','OTHER_OR_UNCERTAIN'}
+ROLES={'AFFECTED_REPORTED','PREVIOUS_REPORTED','COMPARISON_REPORTED','DOCUMENT_REFERENCE','PLANNED_TARGET','API_CONTEXT_REPORTED','OTHER_OR_UNCERTAIN'}
 
 def inspect(question,case_id):
     if not isinstance(case_id,str) or not case_id.strip() or len(case_id)>256:raise ValueError('bounded case ID required')
@@ -32,7 +32,7 @@ def bind(question,judgment,case_id):
     unresolved=any(m['role']=='OTHER_OR_UNCERTAIN' for m in reviewed)
     range_only=any(v.endswith('+') for v in affected)
     remaining=[deepcopy(m) for k,m in byspan.items() if k not in seen]
-    out={'schema':'version-role-review/v1','case_id':case_id,'question_sha256':current['question_sha256'],'mentions_sha256':current['mentions_sha256'],'judgment_sha256':digest(judgment),'reviewed_mentions':reviewed,'unreviewed_mentions':remaining,
+    out={'schema':'version-role-review/v2' if any(m['role']=='API_CONTEXT_REPORTED' for m in reviewed) else 'version-role-review/v1','case_id':case_id,'question_sha256':current['question_sha256'],'mentions_sha256':current['mentions_sha256'],'judgment_sha256':digest(judgment),'reviewed_mentions':reviewed,'unreviewed_mentions':remaining,
          'status':'NO_VERSION_MENTIONS' if not byspan else 'CONFLICTING_AFFECTED_REPORTS' if len(affected)>1 else 'MENTION_REVIEW_INCOMPLETE' if remaining else 'ROLE_UNCERTAINTY_REMAINS' if unresolved else 'AFFECTED_RANGE_REQUIRES_CLARIFICATION' if range_only else 'ROLE_CANDIDATES_REVIEWED',
          'affected_reported_release_candidate':next(iter(affected)) if len(affected)==1 and not remaining and not unresolved and not range_only else None,
          'scope_modified':False,'device_verified':False,'source_applicability_reviewed':False,'answer_approved':False,'publication_approved':False}

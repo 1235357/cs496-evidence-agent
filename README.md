@@ -10,6 +10,27 @@ Python 3.10+ is required for the standard-library policy and tests.
 python -B -m unittest discover -v
 ```
 
+### Run the evidence-to-review workflow
+
+Use a trusted local manifest and captured official documentation. The detailed input contract is in [RETRIEVAL_CLI.md](RETRIEVAL_CLI.md). First inspect version-scoped candidate passages, then supply an explicit reviewer judgment; unresolved scope or prerequisites are a valid stopped outcome.
+
+```sh
+python case_workbench.py inspect manifest.json --output new-inspection
+python case_workbench.py review manifest.json --judgment reviewed-judgment.json --output new-handoff
+```
+
+Open `new-inspection/review.html` and `new-handoff/handoff.html` locally; keep generated outputs private. Read [CASE_WORKBENCH.md](CASE_WORKBENCH.md) for optional version roles and completion checks. Do not open raw captures as active webpages.
+
+For cases ready for a draft, an explicitly configured OpenAI-compatible provider can be called from its approved network. Run with reviewed inputs only and a fresh output directory:
+
+```sh
+python api_workbench.py manifest.json --judgment reviewed-judgment.json --base-url http://127.0.0.1:8000/v1 --model local-model --output new-model-run
+```
+
+See [API_WORKBENCH.md](API_WORKBENCH.md) and [API_AGENT.md](API_AGENT.md). Blocked cases make no provider request. A completed draft still requires semantic review; if a run is interrupted, inspect its reservation rather than automatically replaying it. For separate writer candidates, use [WRITER_INTAKE.md](WRITER_INTAKE.md); it requires explicit editorial judgments and does not modify vendor pages.
+
+### Reproduce local model diagnostics
+
 The optional local-model development experiments require PyTorch and Transformers, a local compatible model checkpoint, and an authorized RTX 3090. No keys or model weights are provided.
 
 ```sh

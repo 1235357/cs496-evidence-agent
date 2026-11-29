@@ -121,16 +121,19 @@ def verify(directory):
     h=json.loads(read('reviewed-handoff.json'))
     if h.get('trace_sha256')!=c['handoff_trace_sha256'] or h.get('trace_sha256')!=digest({k:v for k,v in h.items() if k!='trace_sha256'}) or h.get('case_id')!=c['case_id'] or h.get('status')!=c['scope_status'] or h.get('answer_approved') is not False:
         raise ValueError('handoff mismatch')
+    r=None
     if c['provider_request_attempted']:
         r=json.loads(read('api-draft-receipt.json'));a=json.loads(read('alignment.json'))
         payload=payload_from_handoff(h);expected=payload['bindings']
         if not valid_draft_receipt(r,payload,c['provider_config_sha256']) or r.get('status')!=c['status'] or r.get('provider_outcome')!=c['provider_outcome']:
             raise ValueError('draft mismatch')
         if digest(payload)!=c['payload_sha256'] or r.get('question_sha256')!=api_digest(payload['question']) or r.get('evidence_sha256')!=api_digest(payload['evidence']):raise ValueError('reserved payload mismatch')
-        if a.get('draft_trace_sha256')!=r['trace_sha256'] or a.get('handoff_trace_sha256')!=h['trace_sha256'] or a.get('payload_sha256')!=c['payload_sha256'] or a.get('source_label_bindings')!=expected or a.get('selected_section_bindings')!=[p['binding'] for p in h['selected_passages']] or a.get('answer_approved') is not False or a.get('publication_approved') is not False:
+        if a.get('schema')!='api-workbench-alignment/v1' or a.get('question_sha256')!=h['question_sha256'] or a.get('draft_trace_sha256')!=r['trace_sha256'] or a.get('handoff_trace_sha256')!=h['trace_sha256'] or a.get('payload_sha256')!=c['payload_sha256'] or a.get('source_label_bindings')!=expected or a.get('selected_section_bindings')!=[p['binding'] for p in h['selected_passages']] or a.get('answer_approved') is not False or a.get('publication_approved') is not False:
             raise ValueError('alignment mismatch')
-    elif c['provider_outcome']!='NOT_RUN' or c['payload_sha256'] is not None or c['provider_config_sha256'] is not None:
+    elif c['provider_outcome']!='NOT_RUN' or c['payload_sha256'] is not None or c['provider_config_sha256'] is not None or c['status']!=('BLOCKED_SCOPE_MISMATCH' if h['scope_mismatch'] else h['status']):
         raise ValueError('unexpected provider outcome')
+    if read('reviewed-handoff.html')!=render(h).encode('utf-8') or read('review.html')!=review_page(h,r).encode('utf-8'):
+        raise ValueError('rendered review mismatch')
     return c
 
 def main():

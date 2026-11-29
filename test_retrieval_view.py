@@ -21,11 +21,11 @@ class RetrievalView(unittest.TestCase):
  def test_exact_lane_selection(self):
   self.f.m['search']['operation_description']={'operation':'edition details','operation_review':'CALLER_ASSERTED'}
   s,si=self.f.load();r=candidates(s,si);j=r['selection_template'];j['items']=[dict(r['candidate_excerpts'][0]['selection_item'],review='CALLER_REVIEW_ASSERTED')]
-  p=render(s,si,{'selection':j,'preconditions':None,'draft_review':None});a=self.audit(p);self.assertEqual(a.tags.count('table'),2);self.assertEqual(p.count('Caller asserted relevance'),1);self.assertIn('PRECONDITION_REVIEW_REQUIRED',p);self.assertIn('Candidate only',p)
+  p=render(s,si,{'selection':j,'preconditions':None,'draft_review':None});a=self.audit(p);self.assertEqual(a.tags.count('table'),2);self.assertEqual(p.count('Caller asserted relevance'),1);self.assertIn('PRECONDITION_REVIEW_REQUIRED',p);self.assertIn('Candidate only',p);self.assertIn('Search-stage action (before judgment)',p);self.assertEqual(p.count('Next review action'),1)
  def test_unknown_edition(self):
   self.f.session['review']['task']['document_edition']=None;s,si=self.f.load();p=render(s,si);self.assertIn('CLARIFY_DOCUMENT_EDITION',p);self.assertNotIn('Empty selection template',p)
  def test_conflict_scope(self):
-  self.f.session['conflict']=True;s,si=self.f.load();p=render(s,si);self.assertIn('ESCALATE',p);self.assertIn('No candidate sections',p)
+  self.f.session['conflict']=True;s,si=self.f.load();p=render(s,si);self.assertIn('ESCALATE',p);self.assertIn('No candidate sections',p);self.assertIn('no selection template is available',p)
  def test_inert_unicode_text(self):
   raw=b'<main id="mainContent"><h2 id="edition">Documented edition &lt;script&gt;</h2><p>Example edition details &lt;img src=x onerror=alert(1)&gt; \xe4\xb8\xad.</p></main>'
   (self.f.p/'cap.html').write_bytes(raw);(self.f.p/'registry.json').write_text(json.dumps({'archive_commit':'r','rows':[{'url':self.f.url,'blob':git_blob(raw)}]}))
@@ -47,3 +47,19 @@ class RetrievalView(unittest.TestCase):
  def test_scope_text_inert(self):
   self.f.session['review']['task']['operation']='<img src=x>'
   s,si=self.f.load();p=render(s,si);self.audit(p);self.assertIn('&lt;img src=x&gt;',p)
+
+ def test_advisory_disagreement_and_next_action(self):
+  s,si=self.f.load();p=render(s,si);self.audit(p)
+  for v in ('Advisory model candidate','model candidate intent','RUNTIME','DOCUMENT_FACT','Differs','Next review action','Inspect candidate passages'):
+   self.assertIn(v,p)
+ def test_uncertain_scope_not_validated(self):
+  self.f.session['review']['task']['intent']='UNCERTAIN'
+  s,si=self.f.load();p=render(s,si);self.assertIn('not a validated complete task',p);self.assertIn('Clarify the operation',p)
+ def test_prerequisite_summary_unknown(self):
+  from retrieval_view import decision_summary
+  p=decision_summary({'status':'CLARIFY_PRECONDITION_STATE','support_result':{'precondition_result':{'bindings':[{'state_key':'ready','expected':True,'observed':None,'condition':'UNKNOWN','url':'https://example.test/','excerpt_sha256':'a'*64}]}}})
+  self.assertIn('not device telemetry',p);self.assertIn('Unknown / not supplied',p)
+ def test_claim_summary_inert(self):
+  from retrieval_view import decision_summary
+  p=decision_summary({'status':'RETRIEVE_OR_CLARIFY','support_result':{'draft_result':{'claim_bindings':[{'verdict':'INSUFFICIENT','url':'https://example.test/','anchor':'<img>','relation':'ROLE_MAPPED','text_sha256':'b'*64}]}}})
+  self.audit("<meta content=\"default-src 'none'\">"+p);self.assertIn('&lt;img&gt;',p);self.assertIn('Retrieve further',p)

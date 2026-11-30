@@ -23,3 +23,11 @@ Invalid case inputs remain visible by ordinal and stop that entry (no handoff is
 If the reviewed return-description lint finds a scoped contradiction, the row is marked `EDITORIAL_CONSISTENCY_REVIEW_REQUIRED` with no model plan, and its handoff includes the source-bound candidate. Rebuild a new queue after updating workflow code; do not reuse old receipts for new provider dispatch.
 
 A newly matched point-of-use prerequisite candidate (see [scope and limitations](POINT_OF_USE.md)) is stopped before inference; a prior plan allowing it is stale under the new workflow.
+
+## Export a verified queue
+Generate an offline CSV from an existing verified batch without running a provider:
+```sh
+python batch_review_csv.py batch.json --review new-run --output queue.csv
+python batch_review_csv.py batch.json --review new-run --output queue.csv --verify
+```
+Review paths are relative to the verified batch output directory, not to the CSV location. Every ordinal is retained, including invalid input, and the CSV is UTF-8 with BOM for spreadsheet import. The printed receipt binds the CSV to the recomputed summary and reports status counts. Verification compares exact bytes; a successful CSV export does not imply answer approval, semantic correctness, or publication.

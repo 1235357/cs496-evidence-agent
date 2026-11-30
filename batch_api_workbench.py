@@ -127,8 +127,8 @@ def main():
     p.add_argument('--output',type=Path,required=True);p.add_argument('--base-url',required=True);p.add_argument('--model',required=True)
     p.add_argument('--select',action='append',type=int,default=[]);p.add_argument('--max-calls',type=int,required=True)
     p.add_argument('--timeout',type=int,default=90);p.add_argument('--max-tokens',type=int,default=512)
-    p.add_argument('--disable-thinking',action='store_true');p.add_argument('--allow-plain-http',action='store_true');p.add_argument('--assert-approved-provider',action='store_true');p.add_argument('--verify',action='store_true')
-    a=p.parse_args();provider=Provider(a.base_url,a.model,a.allow_plain_http,a.timeout,a.max_tokens,a.disable_thinking)
+    p.add_argument('--structured-json-schema',action='store_true');p.add_argument('--disable-thinking',action='store_true');p.add_argument('--allow-plain-http',action='store_true');p.add_argument('--assert-approved-provider',action='store_true');p.add_argument('--verify',action='store_true')
+    a=p.parse_args();provider=Provider(a.base_url,a.model,a.allow_plain_http,a.timeout,a.max_tokens,a.disable_thinking,a.structured_json_schema)
     kw=dict(token=os.getenv('EVIDENCE_AGENT_API_KEY'),assert_provider=a.assert_approved_provider)
     try:
         r=(verify(a.output,a.batch,a.offline,provider,a.select,a.max_calls,**kw) if a.verify else run(a.batch,a.offline,provider,a.select,a.max_calls,a.output,**kw))

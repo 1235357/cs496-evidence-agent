@@ -272,11 +272,11 @@ def verify(directory,*,source_inputs=None):
     return c
 
 def main():
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--version-role-judgment',type=Path);a.add_argument('--output',required=True,type=Path);a.add_argument('--base-url',required=True);a.add_argument('--model',required=True);a.add_argument('--disable-thinking',action='store_true');a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=512);a.add_argument('--verify',action='store_true')
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--version-role-judgment',type=Path);a.add_argument('--output',required=True,type=Path);a.add_argument('--base-url',required=True);a.add_argument('--model',required=True);a.add_argument('--structured-json-schema',action='store_true');a.add_argument('--disable-thinking',action='store_true');a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=512);a.add_argument('--verify',action='store_true')
     t=a.parse_args()
     try:
         s,i=load_manifest(t.manifest);j=read_json(t.judgment);v=read_json(t.version_role_judgment) if t.version_role_judgment else None
-        r=verify(t.output,source_inputs=(s,i,j,v)) if t.verify else record(s,i,j,v,Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens,t.disable_thinking),t.output,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
+        r=verify(t.output,source_inputs=(s,i,j,v)) if t.verify else record(s,i,j,v,Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens,t.disable_thinking,t.structured_json_schema),t.output,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
         print(json.dumps(r,ensure_ascii=False,indent=2))
     except (ValueError,TypeError,KeyError,OSError,UnicodeError,RecursionError) as e:raise SystemExit('workbench incomplete: '+type(e).__name__) from None
 if __name__=='__main__':main()

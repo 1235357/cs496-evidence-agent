@@ -22,6 +22,7 @@ class Provider:
     timeout: int=90
     max_tokens: int=256
     disable_thinking: bool=False
+    structured_json_schema: bool=False
 
 def digest(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
@@ -29,12 +30,13 @@ def digest(text):
 def provider_config(p):
     config={k:getattr(p,k) for k in ("base_url","model","timeout","max_tokens","allow_plain_http")}
     if p.disable_thinking:config["disable_thinking"]=True
+    if p.structured_json_schema:config["structured_json_schema"]=True
     return config
 
 def endpoint(p):
     if not isinstance(p,Provider) or not isinstance(p.base_url,str) or not isinstance(p.model,str) or not 1<=len(p.model)<=256 or any(ord(c)<33 or ord(c)>126 for c in p.model):
         raise ValueError('invalid trusted provider configuration')
-    if type(p.timeout) is not int or not 1<=p.timeout<=600 or type(p.max_tokens) is not int or not 64<=p.max_tokens<=2048 or type(p.allow_plain_http) is not bool or type(p.disable_thinking) is not bool:
+    if type(p.timeout) is not int or not 1<=p.timeout<=600 or type(p.max_tokens) is not int or not 64<=p.max_tokens<=2048 or type(p.allow_plain_http) is not bool or type(p.disable_thinking) is not bool or type(p.structured_json_schema) is not bool:
         raise ValueError('invalid request bounds')
     if len(p.base_url)>2048 or any(ord(c)<33 or ord(c)>126 for c in p.base_url) or any(c in p.base_url for c in ('?','#','\\','%')):
         raise ValueError('invalid endpoint')
@@ -94,8 +96,14 @@ def request_once(p, payload, token=None):
             c=choices[0]; m=c['message']
             if not isinstance(m,dict) or m.get('role')!='assistant':return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'ASSISTANT_MESSAGE_REQUIRED'}
             if m.get('tool_calls') or m.get('function_call'):return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'TOOL_CALL_NOT_ALLOWED'}
-            content=m['content']; finish=c['finish_reason']
-            if content is None:return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'NULL_CONTENT'}
+            finish=c.get('finish_reason')
+            if m.get('refusal') or finish=='content_filter':
+                return {'outcome':'PROVIDER_REFUSAL_OR_FILTER'}
+            content=m['content']
+            if content is None:
+                if finish not in ('stop','length'):
+                    return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'NULL_CONTENT_UNRECOGNIZED_FINISH'}
+                return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'NULL_CONTENT'}
             if not isinstance(content,str):return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'CONTENT_TYPE'}
             if not content:return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'EMPTY_CONTENT'}
             if len(content)>16384:return {'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':'CONTENT_LIMIT'}
@@ -113,6 +121,15 @@ def request_once(p, payload, token=None):
         return {'outcome':'UNKNOWN_TRANSPORT_OUTCOME'}
     finally: conn.close()
 
+def draft_response_format(bindings):
+    # Provider-opt-in; the independent response contract remains authoritative.
+    return {'type':'json_schema','json_schema':{'name':'evidence_draft','schema':{
+        'type':'object','additionalProperties':False,'required':['answer','unknown','sources','action'],
+        'properties':{'answer':{'type':'string','minLength':1},
+                      'unknown':{'type':'string','minLength':1},
+                      'sources':{'type':'array','items':{'type':'string','enum':sorted(bindings)},'uniqueItems':True,'maxItems':len(bindings)},
+                      'action':{'type':'string','enum':['ANSWER','CLARIFY','RETRIEVE_MORE','ESCALATE']}}}}}
+
 def run(p, question, evidence, bindings, token=None):
     endpoint(p)
     check_token(token)
@@ -123,6 +140,7 @@ def run(p, question, evidence, bindings, token=None):
     user=json.dumps({'question':question,'evidence':evidence},ensure_ascii=False,separators=(',',':'))
     payload={'model':p.model,'messages':[{'role':'system','content':system},{'role':'user','content':user}],'temperature':0,'max_tokens':p.max_tokens,'stream':False,'n':1}
     if p.disable_thinking:payload['chat_template_kwargs']={'enable_thinking':False}
+    if p.structured_json_schema:payload['response_format']=draft_response_format(bindings)
     result={'schema':'api-agent-draft/v1','model':p.model,'model_identity':'PROVIDER_ASSERTED_NOT_CHECKPOINT_VERIFIED','provider_config_sha256':digest(json.dumps(provider_config(p),sort_keys=True)),'question_sha256':record['question_sha256'],'evidence_sha256':record['evidence_sha256'],'request_sha256':digest(json.dumps(payload,sort_keys=True,ensure_ascii=False)),'attempts':1,'automatic_replay':False,'answer_approved':False,'publication_approved':False,'execution_approved':False,'semantic_entailment_verified':False}
     response=request_once(p,payload,token)
     result.update(provider_outcome=response['outcome'],provider_response=response,review=None)
@@ -145,14 +163,14 @@ def main():
     a=argparse.ArgumentParser(description=__doc__)
     a.add_argument('input',type=Path);a.add_argument('--output',required=True,type=Path)
     a.add_argument('--base-url',required=True);a.add_argument('--model',required=True)
-    a.add_argument('--disable-thinking',action='store_true');a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=256)
+    a.add_argument('--structured-json-schema',action='store_true');a.add_argument('--disable-thinking',action='store_true');a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=256)
     t=a.parse_args()
     try:
         if t.input.stat().st_size>MAX_INPUT or t.output.exists():raise ValueError('bounded input and new output required')
         data=json.loads(t.input.read_text(encoding='utf-8'),object_pairs_hook=_unique)
         if type(data) is not dict or set(data)!={'question','evidence','bindings'}:raise ValueError('invalid input envelope')
         with t.output.open('x',encoding='utf-8') as f:
-            out=run(Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens,t.disable_thinking),**data,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
+            out=run(Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens,t.disable_thinking,t.structured_json_schema),**data,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
             f.write(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
     except (ValueError,OSError,TypeError,UnicodeError,RecursionError) as e:
         raise SystemExit('API agent input/configuration failed: '+type(e).__name__) from None

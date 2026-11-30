@@ -15,7 +15,7 @@ def analyze(code):
         raise ValueError('bounded reviewed excerpt required')
     result={'schema':'callback-source-consistency/v1','rule':RULE,
             'source_sha256':hashlib.sha256(code.encode()).hexdigest(),
-            'status':'REVIEW_REQUIRED','reason':'Callback source roles not established within the supported excerpt shape.',
+            'status':'REVIEW_REQUIRED','result_key':None,'reason':'Callback source roles not established within the supported excerpt shape.',
             'compiler_run':False,'device_verified':False,'publication_approved':False,'automatic_patch':False}
     tokens=[t for t in TOKEN.findall(code) if not t.startswith(('//','/*'))]
     if any(t in ('"',"\'") for t in tokens) or any(tokens[i:i+2] in (['/','*'],['*','/']) for i in range(len(tokens)-1)):
@@ -65,6 +65,7 @@ def analyze(code):
         if not final_rest(['intent','.','getStringExtra','(',k,')',';','}']):return result
         result['status']='NO_MISMATCH_DETECTED'
         result['reason']='Presence and value retrieval use the same callback argument.'
+    result['result_key']=k[1:-1]
     return result
 
 def main():

@@ -10,6 +10,8 @@ from reviewer_handoff import build, render
 from html import escape
 from return_consistency import analyze_handoff as return_lint, RULE as RETURN_LINT_RULE, MEANINGS, BASE, meaning, role_scope
 
+from point_of_use import analyze_handoff as point_lint, linked_point, POINT_STOP, POINT_NEXT
+
 CONSISTENCY_STOP="EDITORIAL_CONSISTENCY_REVIEW_REQUIRED"
 CONSISTENCY_NEXT="Review the exact conflicting return description against the corroborating overview, documented result key, and textual example assignment. No model draft or automatic edit was generated."
 
@@ -29,6 +31,15 @@ def plan(session, search_input, judgment, role_judgment=None):
                status=CONSISTENCY_STOP,next_action=CONSISTENCY_NEXT)
         h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
         if not linked_consistency(h):raise ValueError('consistency route mismatch')
+        return h,None
+    point=point_lint(h,search_input)
+    if point['handoff_trace_sha256']!=h['trace_sha256']:raise ValueError('point-of-use handoff mismatch')
+    if point['status']=='CANDIDATE_LOCAL_PREREQUISITE_REMINDER':
+        h=dict(h,original_handoff_status=h['status'],original_handoff_next_action=h['next_action'],
+               original_handoff_trace_sha256=h['trace_sha256'],point_of_use=point,
+               status=POINT_STOP,next_action=POINT_NEXT)
+        h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
+        if not linked_point(h):raise ValueError('point-of-use route mismatch')
         return h,None
     return h,payload_from_handoff(h)
 
@@ -110,6 +121,8 @@ def review_page(h,r):
             e=lint['evidence'][role]
             body+='<dt>'+esc(role)+'</dt><dd>'+esc(value)+' · #'+esc(e['source_anchor'])+'<pre>'+esc(e['text'] if e['text'] is not None else e['textual_assignment_cue'])+'</pre></dd>'
         body+='</dl>'
+    if h.get('status')==POINT_STOP:
+        body+='<h2>Point-of-use prerequisite reminder candidate</h2><p>'+esc(h['point_of_use']['evidence']['scope_limit'])+'</p>'
     body+='<h2>Caller-reviewed evidence</h2>'
     for p in h['selected_passages']:
         b=p['binding'];body+='<article><h3>'+esc(p['title'])+'</h3><p>'+esc(b['url']+'#'+b['anchor'])+'</p><pre>'+esc(p['excerpt'])+'</pre></article>'
@@ -183,7 +196,9 @@ def verify(directory):
     h=json.loads(read('reviewed-handoff.json'))
     if h.get('trace_sha256')!=c['handoff_trace_sha256'] or h.get('trace_sha256')!=digest({k:v for k,v in h.items() if k!='trace_sha256'}) or h.get('case_id')!=c['case_id'] or h.get('status')!=c['scope_status'] or h.get('answer_approved') is not False:
         raise ValueError('handoff mismatch')
-    if not linked_consistency(h):raise ValueError('consistency route mismatch')
+    if h['status']==POINT_STOP:
+        if not linked_point(h) or 'return_consistency' in h:raise ValueError('point-of-use route mismatch')
+    elif not linked_consistency(h) or 'point_of_use' in h:raise ValueError('consistency route mismatch')
     r=None
     if c['provider_request_attempted']:
         r=json.loads(read('api-draft-receipt.json'));a=json.loads(read('alignment.json'))

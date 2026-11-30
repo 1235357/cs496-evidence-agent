@@ -55,7 +55,15 @@ class TargetPatchWorkflow(unittest.TestCase):
                 h=handoff(s,i,judgment=j)
                 known={version:{h['selected_passages'][0]['binding']['text_sha256']:'SOURCE'}}
                 with patch('target_uri_handoff.KNOWN',known):
+                    from batch_review import prepare,write
+                    from batch_writer_export import export
+                    (d/'judgment.json').write_bytes(json_bytes(j))
+                    batch=d/'batch.json'
+                    batch.write_bytes(json_bytes({'cases':[{'manifest':'manifest.json','judgment':'judgment.json','role_judgment':None}]}))
+                    batch_files,summary=prepare(batch)
+                    reviewed=d/'reviewed';write(reviewed,batch_files)
                     if version=='2.5':
+                        with self.assertRaises(ValueError):export(batch,reviewed,1)
                         with self.assertRaises(ValueError):build(s,i,j)
                         continue
                     files,r=build(s,i,j)
@@ -64,6 +72,10 @@ class TargetPatchWorkflow(unittest.TestCase):
                     self.assertEqual(files['marked.source.txt'].replace(MARKED,OLD),raw)
                     self.assertFalse(r['model_called']);self.assertFalse(r['publication_approved'])
                     blob=archive(files);verify(blob,files)
+                    exported,receipt=export(batch,reviewed,1)
+                    self.assertEqual(exported,blob)
+                    self.assertEqual(receipt['handoff_trace_sha256'],r['handoff_trace_sha256'])
+                    self.assertFalse(receipt['publication_approved'])
                     with self.assertRaises(ValueError):verify(blob+b'x',files)
 
 if __name__=='__main__':unittest.main()

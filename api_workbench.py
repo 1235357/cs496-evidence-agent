@@ -16,6 +16,11 @@ from legacy_reference import analyze_handoff as legacy_lint, linked_legacy, LEGA
 
 from target_uri_handoff import analyze_handoff as target_uri_lint, linked_target_uri, TARGET_STOP, TARGET_NEXT
 
+from callback_review_handoff import analyze_handoff as callback_lint, SCOPES as CALLBACK_SCOPES
+
+CALLBACK_STOP="CALLBACK_EDITORIAL_REVIEW_REQUIRED"
+CALLBACK_NEXT="Review the callback result-source diagnostic and evidence; no model draft or automatic edit was generated."
+
 CONSISTENCY_STOP="EDITORIAL_CONSISTENCY_REVIEW_REQUIRED"
 CONSISTENCY_NEXT="Review the exact conflicting return description against the corroborating overview, documented result key, and textual example assignment. No model draft or automatic edit was generated."
 
@@ -26,6 +31,15 @@ def plan(session, search_input, judgment, role_judgment=None):
         raise ValueError('role judgment must be an explicit object')
     h=build(session,search_input,judgment=judgment,role_judgment=role_judgment)
     if h['scope_mismatch'] or h['status']!='DRAFT_REVIEW_REQUIRED':
+        return h,None
+    scope=h.get('scope') or {}
+    if scope.get('product')=='datawedge' and scope.get('intent')=='DOCUMENT_FACT' and scope.get('operation') in {k+' callback result source' for k in CALLBACK_SCOPES}:
+        callback=callback_lint(h,search_input)
+        if callback['handoff_trace_sha256']!=h['trace_sha256']:raise ValueError('callback review handoff mismatch')
+        h=dict(h,original_handoff_status=h['status'],original_handoff_next_action=h['next_action'],
+               original_handoff_trace_sha256=h['trace_sha256'],callback_review=callback,
+               status=CALLBACK_STOP,next_action=CALLBACK_NEXT)
+        h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
         return h,None
     lint=return_lint(h,search_input)
     if lint['handoff_trace_sha256']!=h['trace_sha256']:raise ValueError('lint handoff mismatch')
@@ -136,6 +150,9 @@ def review_page(h,r):
             body+='<pre>'+esc(review['projection'])+'</pre>'
         else:body+='<p>No accepted structured draft.</p>'
     else:body+='<p>No model API request: '+esc(h['next_action'])+'</p>'
+    if h.get('status')==CALLBACK_STOP:
+        cb=h['callback_review']; diagnostic=cb.get('diagnostic') or {}
+        body+='<h2>Callback source review</h2><p>'+esc(cb['status'])+' · '+esc(diagnostic.get('reason','Scope or complete bound source not established.'))+'</p><p>No compilation, device verification or approval.</p>'
     if h.get('status')==CONSISTENCY_STOP:
         lint=h['return_consistency']
         body+='<h2>Narrow editorial consistency candidate</h2><p>Structural cues from one reviewed document; not device verification, independent sources, or an approved correction.</p><dl>'
@@ -202,9 +219,10 @@ def record(session, search_input, judgment, role_judgment, provider, output, *, 
     for k,v in files.items():
         with (output/k).open('xb') as file:file.write(v)
     with (output/'COMPLETE.json').open('xb') as file:file.write(json_bytes(complete))
+    if h['status']==CALLBACK_STOP and verify(output,source_inputs=(session,search_input,judgment,role_judgment))!=complete:raise ValueError('callback route verification mismatch')
     return complete
 
-def verify(directory):
+def verify(directory,*,source_inputs=None):
     def read(name,limit=MAX_OUTPUT):
         p=directory/name
         if not p.is_file() or p.is_symlink() or p.stat().st_size>limit:raise ValueError('missing or invalid bundle member')
@@ -224,7 +242,12 @@ def verify(directory):
     h=json.loads(read('reviewed-handoff.json'))
     if h.get('trace_sha256')!=c['handoff_trace_sha256'] or h.get('trace_sha256')!=digest({k:v for k,v in h.items() if k!='trace_sha256'}) or h.get('case_id')!=c['case_id'] or h.get('status')!=c['scope_status'] or h.get('answer_approved') is not False:
         raise ValueError('handoff mismatch')
-    if h['status']==TARGET_STOP:
+    if h['status']==CALLBACK_STOP:
+        if source_inputs is None:raise ValueError('original callback review inputs required')
+        expected,payload=plan(*source_inputs)
+        if payload is not None or expected!=h or c['provider_request_attempted']:raise ValueError('callback route mismatch')
+    elif 'callback_review' in h:raise ValueError('unexpected callback review')
+    elif h['status']==TARGET_STOP:
         if not linked_target_uri(h) or any(k in h for k in ('return_consistency','point_of_use','legacy_reference')):raise ValueError('TargetURI route mismatch')
     elif 'target_uri_review' in h:raise ValueError('unexpected TargetURI review')
     elif h['status']==LEGACY_STOP:
@@ -249,11 +272,11 @@ def verify(directory):
     return c
 
 def main():
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--version-role-judgment',type=Path);a.add_argument('--output',required=True,type=Path);a.add_argument('--base-url',required=True);a.add_argument('--model',required=True);a.add_argument('--disable-thinking',action='store_true');a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=512)
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--version-role-judgment',type=Path);a.add_argument('--output',required=True,type=Path);a.add_argument('--base-url',required=True);a.add_argument('--model',required=True);a.add_argument('--disable-thinking',action='store_true');a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=512);a.add_argument('--verify',action='store_true')
     t=a.parse_args()
     try:
         s,i=load_manifest(t.manifest);j=read_json(t.judgment);v=read_json(t.version_role_judgment) if t.version_role_judgment else None
-        r=record(s,i,j,v,Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens,t.disable_thinking),t.output,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
+        r=verify(t.output,source_inputs=(s,i,j,v)) if t.verify else record(s,i,j,v,Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens,t.disable_thinking),t.output,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
         print(json.dumps(r,ensure_ascii=False,indent=2))
     except (ValueError,TypeError,KeyError,OSError,UnicodeError,RecursionError) as e:raise SystemExit('workbench incomplete: '+type(e).__name__) from None
 if __name__=='__main__':main()

@@ -85,6 +85,9 @@ def render(h):
         summary = decision_summary({"status":h["status"],"support_result":{"precondition_result":h["caller_precondition_result"],"draft_result":h["caller_draft_result"]}})
         text += summary.partition("</p>")[2]
         text += '<details><summary>Exact caller judgments</summary>'+block({"precondition":h["caller_precondition_result"],"draft":h["caller_draft_result"]})+'</details>' 
+    if h.get('status')=='CALLBACK_EDITORIAL_REVIEW_REQUIRED':
+        cb=h['callback_review'];diagnostic=cb.get('diagnostic') or {}
+        text += '<h2>Callback result-source review</h2><p>No model draft or automatic correction.</p>'+dl({"Diagnostic":cb["status"],"Reason":diagnostic.get("reason","Scope or complete source not established")})+'<details><summary>Exact private review receipt</summary>'+block(cb)+'</details>'
     if h.get('status')=='EDITORIAL_CONSISTENCY_REVIEW_REQUIRED':
         lint=h['return_consistency']
         text += '<h2>Narrow editorial consistency candidate</h2><p>Corroborating structural cues from one source; no model draft, device verification, or approved correction.</p>'

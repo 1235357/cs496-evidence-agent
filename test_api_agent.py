@@ -27,6 +27,12 @@ class API(unittest.TestCase):
         payload=json.loads(c.request.call_args.kwargs['body'])
         self.assertEqual(json.loads(payload['messages'][1]['content']),dict(question=Q,evidence=E))
         self.assertNotIn('tools',payload);c.close.assert_called_once()
+    def test_explicit_qwen_thinking_option(self):
+        c=self.fake(); configured=Provider(P.base_url,P.model,disable_thinking=True)
+        with patch("api_agent.http.client.HTTPConnection",return_value=c):
+            x=run(configured,Q,E,B)
+        self.assertEqual(json.loads(c.request.call_args.kwargs["body"])["chat_template_kwargs"],{"enable_thinking":False})
+        self.assertFalse(x["answer_approved"])
     def test_preflight_no_network(self):
         with patch('api_agent.http.client.HTTPConnection') as c:
             with self.assertRaises(ValueError):run(P,Q,E,{'S2':B['S1']})
@@ -81,6 +87,13 @@ class API(unittest.TestCase):
         with patch('api_agent.http.client.HTTPConnection',return_value=self.fake(response(draft=inner))):
             x=run(P,Q,E,B)
         self.assertEqual(x['provider_outcome'],'INVALID_PROVIDER_RESPONSE')
+    def test_structural_diagnostics_are_bounded(self):
+        for raw,expected in [(response(draft=None),'NULL_CONTENT'),(response(draft=''),'EMPTY_CONTENT'),(response(draft={'unexpected':'marker'}),'CONTENT_TYPE'),(response(finish='sensitive-unknown'),'FINISH_REASON_UNRECOGNIZED'),(response(extra={'tool_calls':[{'private':'marker'}]}),'TOOL_CALL_NOT_ALLOWED')]:
+            with patch('api_agent.http.client.HTTPConnection',return_value=self.fake(raw)):
+                x=run(P,Q,E,B)
+            self.assertEqual(x['provider_response'],{'outcome':'INVALID_PROVIDER_RESPONSE','diagnostic':expected})
+            self.assertFalse(x['answer_approved'])
+            self.assertNotIn('marker',json.dumps(x));self.assertNotIn('sensitive-unknown',json.dumps(x))
     def test_unknown_no_replay(self):
         c=self.fake();c.getresponse.side_effect=TimeoutError()
         with patch('api_agent.http.client.HTTPConnection',return_value=c):

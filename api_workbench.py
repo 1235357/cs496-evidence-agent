@@ -1,7 +1,7 @@
 """Run a model draft only after the exact reviewed local evidence workflow permits it."""
 import argparse, hashlib, json, os, re
 from pathlib import Path
-from api_agent import Provider, run as request_draft, check_token, checked_strings, endpoint, digest as api_digest
+from api_agent import Provider, run as request_draft, check_token, checked_strings, endpoint, digest as api_digest, provider_config
 from structured_intake import run as bind
 from case_workbench import json_bytes, MAX_OUTPUT
 from retrieval_cli import load_manifest, read_json
@@ -161,7 +161,7 @@ def record(session, search_input, judgment, role_judgment, provider, output, *, 
         if checked_strings((provider.base_url,provider.model),token):raise ValueError('credential present in configuration')
         if token and provider.base_url.startswith('http://') and endpoint(provider)[0].hostname not in ('127.0.0.1','localhost','::1'):raise ValueError('credential over plaintext')
         bind({'question_sha256':api_digest(payload['question']),'evidence_sha256':api_digest(payload['evidence']),'draft':'PRECHECK_ONLY','finish_reason':'OTHER','answer_approved':False},**payload)
-        config_hash=api_digest(json.dumps({'base_url':provider.base_url,'model':provider.model,'timeout':provider.timeout,'max_tokens':provider.max_tokens,'allow_plain_http':provider.allow_plain_http},sort_keys=True))
+        config_hash=api_digest(json.dumps(provider_config(provider),sort_keys=True))
         payload_hash=digest(payload)
     output.mkdir(exist_ok=False)
     started={'schema':'api-workbench-reservation/v1','case_id':h['case_id'],'handoff_trace_sha256':h['trace_sha256'],'scope_status':h['status'],'provider_request_planned':payload is not None,'payload_sha256':payload_hash,'provider_config_sha256':config_hash,'automatic_replay':False,'answer_approved':False}
@@ -232,11 +232,11 @@ def verify(directory):
     return c
 
 def main():
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--version-role-judgment',type=Path);a.add_argument('--output',required=True,type=Path);a.add_argument('--base-url',required=True);a.add_argument('--model',required=True);a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=512)
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('manifest',type=Path);a.add_argument('--judgment',required=True,type=Path);a.add_argument('--version-role-judgment',type=Path);a.add_argument('--output',required=True,type=Path);a.add_argument('--base-url',required=True);a.add_argument('--model',required=True);a.add_argument('--disable-thinking',action='store_true');a.add_argument('--allow-plain-http',action='store_true');a.add_argument('--timeout',type=int,default=90);a.add_argument('--max-tokens',type=int,default=512)
     t=a.parse_args()
     try:
         s,i=load_manifest(t.manifest);j=read_json(t.judgment);v=read_json(t.version_role_judgment) if t.version_role_judgment else None
-        r=record(s,i,j,v,Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens),t.output,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
+        r=record(s,i,j,v,Provider(t.base_url,t.model,t.allow_plain_http,t.timeout,t.max_tokens,t.disable_thinking),t.output,token=os.getenv('EVIDENCE_AGENT_API_KEY'))
         print(json.dumps(r,ensure_ascii=False,indent=2))
     except (ValueError,TypeError,KeyError,OSError,UnicodeError,RecursionError) as e:raise SystemExit('workbench incomplete: '+type(e).__name__) from None
 if __name__=='__main__':main()

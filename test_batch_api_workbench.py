@@ -1,5 +1,6 @@
 import json,threading,unittest,socket
 from copy import deepcopy
+from dataclasses import replace
 from http.server import HTTPServer
 from unittest.mock import patch
 from api_agent import Provider
@@ -56,6 +57,12 @@ class BatchApiTest(unittest.TestCase):
         self.assertFalse(r['answer_approved'])
         with self.assertRaises(FileExistsError):self.run_batch(p)
         self.assertEqual(len(s.requests),2)
+    def test_explicit_thinking_option_bound_in_batch(self):
+        s,p=self.server();configured=replace(p,disable_thinking=True);r=self.run_batch(configured,[1],1)
+        self.assertEqual(s.requests[0]["chat_template_kwargs"],{"enable_thinking":False})
+        self.assertEqual(verify(self.output,self.batch,self.offline,configured,[1],1,assert_provider=True),r)
+        with self.assertRaises(ValueError):verify(self.output,self.batch,self.offline,p,[1],1,assert_provider=True)
+        self.assertFalse(r["answer_approved"])
     def test_provider_failure_stops_later(self):
         s,p=self.server(Reject);r=self.run_batch(p)
         self.assertEqual(len(s.requests),1)

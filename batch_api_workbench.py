@@ -1,7 +1,7 @@
 """Bounded sequential model draft requests from a previously verified offline queue."""
 import argparse,hashlib,json,os
 from pathlib import Path
-from api_agent import Provider,endpoint,check_token,checked_strings,digest as api_digest
+from api_agent import Provider,endpoint,check_token,checked_strings,digest as api_digest,provider_config
 from api_workbench import plan,record,verify as verify_case
 from batch_review import verify as verify_batch,MAX_CASES
 from case_workbench import json_bytes
@@ -12,7 +12,7 @@ from structured_intake import run as bind
 
 def sha(data):return hashlib.sha256(data).hexdigest()
 def config(provider):
-    return {k:getattr(provider,k) for k in ('base_url','model','timeout','max_tokens','allow_plain_http')}
+    return provider_config(provider)
 
 def prepare(batch,offline,provider,selected,max_calls,*,token=None,assert_provider=False):
     if assert_provider is not True:raise ValueError('explicit approved provider assertion required')
@@ -127,8 +127,8 @@ def main():
     p.add_argument('--output',type=Path,required=True);p.add_argument('--base-url',required=True);p.add_argument('--model',required=True)
     p.add_argument('--select',action='append',type=int,default=[]);p.add_argument('--max-calls',type=int,required=True)
     p.add_argument('--timeout',type=int,default=90);p.add_argument('--max-tokens',type=int,default=512)
-    p.add_argument('--allow-plain-http',action='store_true');p.add_argument('--assert-approved-provider',action='store_true');p.add_argument('--verify',action='store_true')
-    a=p.parse_args();provider=Provider(a.base_url,a.model,a.allow_plain_http,a.timeout,a.max_tokens)
+    p.add_argument('--disable-thinking',action='store_true');p.add_argument('--allow-plain-http',action='store_true');p.add_argument('--assert-approved-provider',action='store_true');p.add_argument('--verify',action='store_true')
+    a=p.parse_args();provider=Provider(a.base_url,a.model,a.allow_plain_http,a.timeout,a.max_tokens,a.disable_thinking)
     kw=dict(token=os.getenv('EVIDENCE_AGENT_API_KEY'),assert_provider=a.assert_approved_provider)
     try:
         r=(verify(a.output,a.batch,a.offline,provider,a.select,a.max_calls,**kw) if a.verify else run(a.batch,a.offline,provider,a.select,a.max_calls,a.output,**kw))

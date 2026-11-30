@@ -21,6 +21,14 @@ def checkpoint_identity(root):
     if sum(p.stat().st_size for p in files)>30_000_000_000:raise ValueError("checkpoint exceeds limit")
     return sha(json.dumps([(p.name,file_sha(p)) for p in files],separators=(",",":")).encode())
 
+def prompt_ids(tokenizer, text):
+    """Normalize the chat template across tokenizer return-type changes."""
+    rendered=tokenizer.apply_chat_template([{"role":"user","content":text}],tokenize=False,add_generation_prompt=True)
+    if not isinstance(rendered,str) or not rendered:raise RuntimeError("invalid rendered prompt")
+    ids=tokenizer(rendered,add_special_tokens=False)["input_ids"]
+    if not isinstance(ids,list) or not 0<len(ids)<=256 or any(type(x) is not int or x<0 for x in ids):raise RuntimeError("prompt length or token IDs")
+    return ids
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--model-dir",type=Path,required=True);p.add_argument("--checkpoint-sha256",required=True);p.add_argument("--arm",choices=("base","adapter"),required=True);p.add_argument("--adapter",type=Path);p.add_argument("--adapter-sha256");p.add_argument("--output",type=Path,required=True);a=p.parse_args()
     if a.output.exists() or not a.model_dir.is_dir():raise SystemExit("new output and existing local checkpoint required")
@@ -34,7 +42,7 @@ def main():
     if not torch.cuda.is_available() or torch.cuda.device_count()!=1 or torch.cuda.mem_get_info()[0]<20*1024**3:raise SystemExit("exactly one selected CUDA device, >=20GiB available required")
     if "3090" not in torch.cuda.get_device_name(0):raise SystemExit("selected device is not RTX 3090")
     tok=AutoTokenizer.from_pretrained(a.model_dir,local_files_only=True,trust_remote_code=False)
-    model=AutoModelForCausalLM.from_pretrained(a.model_dir,local_files_only=True,trust_remote_code=False,use_safetensors=True,torch_dtype=torch.float16,device_map={"":0})
+    model=AutoModelForCausalLM.from_pretrained(a.model_dir,local_files_only=True,trust_remote_code=False,use_safetensors=True,torch_dtype=torch.float16).to("cuda:0")
     if model.config.model_type!="qwen2" or not 7_000_000_000<=sum(p.numel() for p in model.parameters())<=8_500_000_000:raise RuntimeError("expected Qwen2-family 7B checkpoint")
     model.requires_grad_(False)
     if a.adapter:
@@ -53,8 +61,7 @@ def main():
                 if loaded[k].shape!=t.shape or loaded[k].dtype!=t.dtype or not torch.isfinite(loaded[k]).all():raise RuntimeError("adapter tensor mismatch")
                 t.copy_(loaded[k].to(t.device))
     model.eval()
-    prompt=tok.apply_chat_template([{"role":"user","content":PROMPT}],tokenize=True,add_generation_prompt=True)
-    if not 0<len(prompt)<=256:raise RuntimeError("prompt length")
+    prompt=prompt_ids(tok,PROMPT)
     ids=torch.tensor([prompt],device="cuda")
     torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();start=time.monotonic()
     with torch.inference_mode():

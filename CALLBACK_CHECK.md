@@ -1,0 +1,9 @@
+# Callback result-source consistency check
+
+This is a conservative text diagnostic for caller-reviewed Java callback excerpts, not a Java parser. It recognizes one complete, narrowly scoped receiver method shape (including an optional ordinary debug log of that exact local result) where one result key is tested and a string is retrieved. It does not resolve overloads, inheritance, aliases, helpers or method bindings. An unqualified getter produces a **candidate** requiring human review of its binding, not a proven bug. Unknown shape remains REVIEW_REQUIRED. Correct callback data source in the two recognized styles returns NO_MISMATCH_DETECTED on this criterion alone, not full correctness. An Activity legitimately reading its own startup Intent stays outside scope.
+
+The source digest identifies provided UTF-8 text, not authenticity or edition; callers must establish source, scope and binding independently. No automatic edit, publication, compiler/device test, vulnerability finding or security assessment. The public code contains authored fixture snippets only. Keep actual captured source and outputs outside the repository; include them only in private review materials.
+
+A same-signature ordinary method, or custom unqualified getter that returns the received Intent, can match the candidate shape. Therefore a candidate is an unresolved source-role discrepancy; the downstream reviewer must verify the enclosing BroadcastReceiver and getter binding. A string-like token may not be a valid Java identifier. No semantic or compile verification is claimed.
+
+Run on a local reviewed excerpt: `python callback_consistency.py reviewed-callback.java`. The JSON result is on stdout; no source is altered or uploaded. The caller must retain exact page identity and evidence provenance separately.

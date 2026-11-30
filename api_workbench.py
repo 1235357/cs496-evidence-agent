@@ -14,6 +14,8 @@ from point_of_use import analyze_handoff as point_lint, linked_point, POINT_STOP
 
 from legacy_reference import analyze_handoff as legacy_lint, linked_legacy, LEGACY_STOP, LEGACY_NEXT
 
+from target_uri_handoff import analyze_handoff as target_uri_lint, linked_target_uri, TARGET_STOP, TARGET_NEXT
+
 CONSISTENCY_STOP="EDITORIAL_CONSISTENCY_REVIEW_REQUIRED"
 CONSISTENCY_NEXT="Review the exact conflicting return description against the corroborating overview, documented result key, and textual example assignment. No model draft or automatic edit was generated."
 
@@ -51,6 +53,15 @@ def plan(session, search_input, judgment, role_judgment=None):
                status=LEGACY_STOP,next_action=LEGACY_NEXT)
         h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
         if not linked_legacy(h):raise ValueError('legacy reference route mismatch')
+        return h,None
+    uri=target_uri_lint(h,search_input)
+    if uri['handoff_trace_sha256']!=h['trace_sha256']:raise ValueError('TargetURI handoff mismatch')
+    if uri['status']==TARGET_STOP:
+        h=dict(h,original_handoff_status=h['status'],original_handoff_next_action=h['next_action'],
+               original_handoff_trace_sha256=h['trace_sha256'],target_uri_review=uri,
+               status=TARGET_STOP,next_action=TARGET_NEXT)
+        h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
+        if not linked_target_uri(h):raise ValueError('TargetURI route mismatch')
         return h,None
     return h,payload_from_handoff(h)
 
@@ -134,6 +145,9 @@ def review_page(h,r):
         body+='</dl>'
     if h.get('status')==POINT_STOP:
         body+='<h2>Point-of-use prerequisite reminder candidate</h2><p>'+esc(h['point_of_use']['evidence']['scope_limit'])+'</p>'
+    if h.get('status')==TARGET_STOP:
+        u=h['target_uri_review']['candidate']['review']
+        body+='<h2>TargetURI role wording conflict candidate</h2><p>Selected document fragment only; no device verification or automatic edit.</p><dl><dt>Remote URI role</dt><dd>'+esc(u['expected_remote_uri_role'])+'</dd><dt>Editorial action</dt><dd>'+esc(u['candidate_editorial_action'])+'</dd></dl>'
     if h.get('status')==LEGACY_STOP:
         e=h['legacy_reference']['evidence']
         body+='<h2>Legacy dependency reference candidate</h2><dl>'+''.join('<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>' for k,v in e.items())+'</dl>'
@@ -210,7 +224,10 @@ def verify(directory):
     h=json.loads(read('reviewed-handoff.json'))
     if h.get('trace_sha256')!=c['handoff_trace_sha256'] or h.get('trace_sha256')!=digest({k:v for k,v in h.items() if k!='trace_sha256'}) or h.get('case_id')!=c['case_id'] or h.get('status')!=c['scope_status'] or h.get('answer_approved') is not False:
         raise ValueError('handoff mismatch')
-    if h['status']==LEGACY_STOP:
+    if h['status']==TARGET_STOP:
+        if not linked_target_uri(h) or any(k in h for k in ('return_consistency','point_of_use','legacy_reference')):raise ValueError('TargetURI route mismatch')
+    elif 'target_uri_review' in h:raise ValueError('unexpected TargetURI review')
+    elif h['status']==LEGACY_STOP:
         if not linked_legacy(h) or any(k in h for k in ('return_consistency','point_of_use')):raise ValueError('legacy reference route mismatch')
     elif 'legacy_reference' in h:raise ValueError('unexpected legacy reference')
     elif h['status']==POINT_STOP:

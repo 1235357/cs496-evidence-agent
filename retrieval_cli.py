@@ -43,7 +43,8 @@ def load_manifest(path, *, include_manifest_sha256=False):
     if not isinstance(m,dict) or set(m)!={'session','search'}:raise ValueError('invalid manifest fields')
     s=m['session'];spec=m['search']
     if not isinstance(s,dict) or set(s)!={'case_id','question','prediction','review','conflict'}:raise ValueError('invalid session fields')
-    if not isinstance(spec,dict) or set(spec)!={'revision','registry_path','captures','limit','operation_description'}:raise ValueError('invalid search manifest')
+    if not isinstance(spec,dict) or set(spec) not in ({'revision','registry_path','captures','limit','operation_description'},{'revision','registry_path','captures','limit','operation_description','release_context'}):raise ValueError('invalid search manifest')
+    if 'release_context' in spec and type(spec['release_context']) is not bool:raise ValueError('invalid release context mode')
     if not isinstance(spec['captures'],list) or len(spec['captures'])>32:raise ValueError('bounded capture list required')
     registry=read_json(confined(base,spec['registry_path'],8_000_000),8_000_000)
     captures=[];total=0
@@ -52,6 +53,7 @@ def load_manifest(path, *, include_manifest_sha256=False):
         p=confined(base,r['path'],8_000_000);raw=bounded_bytes(p,min(8_000_000,32_000_000-total));total+=len(raw)
         captures.append({'url':r['url'],'raw':raw})
     result=s,dict(revision=spec['revision'],registry=registry,captures=captures,limit=spec['limit'],operation_description=spec['operation_description'])
+    if 'release_context' in spec:result[1]['release_context']=spec['release_context']
     return (*result,hashlib.sha256(raw_manifest).hexdigest()) if include_manifest_sha256 else result
 
 def candidates(session,search_input):
@@ -60,6 +62,7 @@ def candidates(session,search_input):
         return {'schema':'retrieval-cli-candidates/v1','status':initial['status'],'case_id':initial['case_id'],'question_sha256':initial['question_sha256'],'receipt':None,'candidate_excerpts':[],'selection_template':None,'answer_approved':False}
     task=session['review']['task']
     kwargs=dict(question=session['question'],product=task['product'],version=task['document_edition'],revision=search_input['revision'],registry=search_input['registry'],captures=search_input['captures'],limit=search_input['limit'])
+    if 'release_context' in search_input:kwargs['release_context']=search_input['release_context']
     desc=search_input['operation_description']
     if desc is None:r=search(**kwargs);lanes={'original':r}
     else:
@@ -75,6 +78,7 @@ def candidates(session,search_input):
             registry_row=next((x for x in search_input['registry']['rows'] if x.get('url')==c['url']),{})
             kind=registry_row.get('source_kind')
             rows.append({'rank':i+1,'title':c['title'],'excerpt':sec['text'],'selection_item':item,'source_kind_caller_metadata':kind if isinstance(kind,str) else None,'source_authenticity_verified':False,'candidate_only':True})
+            if 'release_context_lane' in c:rows[-1].update(release_context_lane=c['release_context_lane'],heading_ancestry=c['heading_ancestry'],section_applicability_verified=False)
     template={'case_id':session['case_id'],'question_sha256':initial['question_sha256'],'scope_review_sha256':digest(session['review']),'trace_sha256':r['trace_sha256'],'items':[]}
     status='EVIDENCE_REVIEW_REQUIRED' if rows else 'CLARIFY_DOCUMENT_EDITION' if task['document_edition'] is None else 'NO_MATCHING_LOCAL_SECTIONS'
     return {'schema':'retrieval-cli-candidates/v1','status':status,'case_id':session['case_id'],'question_sha256':initial['question_sha256'],'receipt':r,'candidate_excerpts':rows,'selection_template':template if rows else None,'answer_approved':False}

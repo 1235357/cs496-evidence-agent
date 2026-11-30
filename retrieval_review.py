@@ -19,7 +19,7 @@ def digest(value):return hashlib.sha256(canonical(value)).hexdigest()
 def run(*, session, preconditions, draft_review, search_input, selection):
     if not isinstance(session,dict) or set(session)!={'case_id','question','prediction','review','conflict'}:
         raise ValueError('session evidence is derived, never caller supplied')
-    if not isinstance(search_input,dict) or set(search_input)!={'revision','registry','captures','limit','operation_description'}:
+    if not isinstance(search_input,dict) or set(search_input) not in ({'revision','registry','captures','limit','operation_description'},{'revision','registry','captures','limit','operation_description','release_context'}):
         raise ValueError('invalid retrieval input')
     review=session['review']
     if not isinstance(review,dict) or not isinstance(review.get('task'),dict):
@@ -34,6 +34,7 @@ def run(*, session, preconditions, draft_review, search_input, selection):
         raise ValueError('selection not bound to case question')
     if selection['scope_review_sha256']!=digest(review):raise ValueError('selection not bound to exact scope review')
     kwargs=dict(question=q,product=task['product'],version=task['document_edition'],revision=search_input['revision'],registry=search_input['registry'],captures=search_input['captures'],limit=search_input['limit'])
+    if 'release_context' in search_input:kwargs['release_context']=search_input['release_context']
     desc=search_input['operation_description']
     if desc is None:
         receipt=search(**kwargs);lanes={'original':receipt}

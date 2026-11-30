@@ -102,13 +102,16 @@ def render(session,si,judgment=None,version_judgment=None):
     for lane in ('original','expanded'):
         if lane not in lanes:continue
         lr=lanes[lane]; info=dl({k:lr[k] for k in ('product','version','status','candidate_count','omitted_count','top_score_tied','trace_sha256') if k in lr}); raw_by_url={x['url']:x['sha256'] for x in lr.get('input_captures',[])}
+        if lr.get('release_context_mode'):
+            info+='<p>Current-release structural search requested. History and mixed sections are contextual only, not selectable or proof of obsolescence.</p>'+dl({'release context mode':lr['release_context_mode'],'contextual matches':lr['contextual_candidate_count'],'contextual omitted':lr['contextual_omitted_count']})+'<details><summary>Context-only section identities (not selectable)</summary>'+block(lr['contextual_candidates'])+'</details>'
         rows=[]
         for c in search['candidate_excerpts']:
             item=c['selection_item']
             if item['lane']!=lane:continue
             key=tuple(item[k] for k in ('lane','url','anchor','text_sha256','capture_blob'))
             selected='Caller asserted relevance' if key in chosen else 'Candidate only'
-            rows.append('<tr><th scope="row">'+esc(c['rank'])+'<small>Selection: '+esc(lane+':'+str(c['rank']))+'</small><small>'+esc(selected)+'</small></th><td><strong>'+esc(c['title'])+'</strong><small>'+esc(item['url'])+' #'+esc(item['anchor'])+'</small><small>Source metadata: '+esc(c['source_kind_caller_metadata'] or 'unspecified')+'</small></td><td><p>'+esc(c['excerpt'])+'</p></td><td><details><summary>Identity and unreviewed selection item</summary>'+block(item)+'<p>Raw capture SHA-256: <code>'+esc(raw_by_url[item['url']])+'</code></p></details></td></tr>')
+            release_label='<small>Release context: '+esc(c['release_context_lane'])+' (not verified applicability)</small>' if 'release_context_lane' in c else ''
+            rows.append('<tr><th scope="row">'+esc(c['rank'])+'<small>Selection: '+esc(lane+':'+str(c['rank']))+'</small><small>'+esc(selected)+'</small>'+release_label+'</th><td><strong>'+esc(c['title'])+'</strong><small>'+esc(item['url'])+' #'+esc(item['anchor'])+'</small><small>Source metadata: '+esc(c['source_kind_caller_metadata'] or 'unspecified')+'</small></td><td><p>'+esc(c['excerpt'])+'</p></td><td><details><summary>Identity and unreviewed selection item</summary>'+block(item)+'<p>Raw capture SHA-256: <code>'+esc(raw_by_url[item['url']])+'</code></p></details></td></tr>')
         sections.append('<h3>'+lane.title()+' search status</h3>'+info)
         if rows:sections.append('<div class="scroll" role="region" tabindex="0" aria-label="'+lane+' candidate ranking"><table><caption>'+lane.title()+' candidate ranking</caption><thead><tr><th scope="col">Rank / status</th><th scope="col">Source and anchor</th><th scope="col">Normalized excerpt</th><th scope="col">Selection identity</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div>')
     operation=''

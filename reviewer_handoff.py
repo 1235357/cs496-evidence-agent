@@ -92,6 +92,9 @@ def render(h):
         text += '<details><summary>Exact candidate lint receipt</summary>'+block(lint)+'</details>'
     if h.get('status')=='POINT_OF_USE_PREREQUISITE_REVIEW_REQUIRED':
         text += '<h2>Point-of-use prerequisite reminder candidate</h2><p>Reviewed partial fragments only; no whole-page omission or device behavior proven.</p><details><summary>Exact candidate lint receipt</summary>'+block(h['point_of_use'])+'</details>'
+    if h.get('status')=='EDITORIAL_LEGACY_REFERENCE_REVIEW_REQUIRED':
+        lint=h['legacy_reference']
+        text += '<h2>Legacy dependency reference candidate</h2><p>Same-edition guidance; no HTTP or artifact resolution verified.</p>'+dl(lint['evidence'])+'<details><summary>Exact candidate lint receipt</summary>'+block(lint)+'</details>'
     text += '<h2>Trace identity</h2>'+dl({k:h[k] for k in ("question_sha256","retrieval_trace_sha256","decision_trace_sha256","trace_sha256")})
     return """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Private reviewer handoff</title><style>body{font:1rem/1.55 system-ui,sans-serif;color:#192a37;background:#f5f8fa;margin:0}main{max-width:70rem;padding:clamp(1rem,3vw,2rem);margin:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:1rem}dd{overflow-wrap:anywhere}article{background:#edf4f5;padding:1rem;margin:1rem 0}summary:focus-visible{outline:3px solid #b64b14}</style></head><body><main><h1>Private reviewer handoff</h1><p><strong>Not an approved answer or published revision.</strong> Device state and source authenticity not verified. No model execution or external action.</p>"""+text+"</main></body></html>\n"
 

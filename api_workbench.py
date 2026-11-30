@@ -12,6 +12,8 @@ from return_consistency import analyze_handoff as return_lint, RULE as RETURN_LI
 
 from point_of_use import analyze_handoff as point_lint, linked_point, POINT_STOP, POINT_NEXT
 
+from legacy_reference import analyze_handoff as legacy_lint, linked_legacy, LEGACY_STOP, LEGACY_NEXT
+
 CONSISTENCY_STOP="EDITORIAL_CONSISTENCY_REVIEW_REQUIRED"
 CONSISTENCY_NEXT="Review the exact conflicting return description against the corroborating overview, documented result key, and textual example assignment. No model draft or automatic edit was generated."
 
@@ -40,6 +42,15 @@ def plan(session, search_input, judgment, role_judgment=None):
                status=POINT_STOP,next_action=POINT_NEXT)
         h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
         if not linked_point(h):raise ValueError('point-of-use route mismatch')
+        return h,None
+    legacy=legacy_lint(h,search_input)
+    if legacy['handoff_trace_sha256']!=h['trace_sha256']:raise ValueError('legacy reference handoff mismatch')
+    if legacy['status']=='CANDIDATE_LEGACY_REFERENCE_REVIEW':
+        h=dict(h,original_handoff_status=h['status'],original_handoff_next_action=h['next_action'],
+               original_handoff_trace_sha256=h['trace_sha256'],legacy_reference=legacy,
+               status=LEGACY_STOP,next_action=LEGACY_NEXT)
+        h['trace_sha256']=digest({k:v for k,v in h.items() if k!='trace_sha256'})
+        if not linked_legacy(h):raise ValueError('legacy reference route mismatch')
         return h,None
     return h,payload_from_handoff(h)
 
@@ -123,6 +134,9 @@ def review_page(h,r):
         body+='</dl>'
     if h.get('status')==POINT_STOP:
         body+='<h2>Point-of-use prerequisite reminder candidate</h2><p>'+esc(h['point_of_use']['evidence']['scope_limit'])+'</p>'
+    if h.get('status')==LEGACY_STOP:
+        e=h['legacy_reference']['evidence']
+        body+='<h2>Legacy dependency reference candidate</h2><dl>'+''.join('<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>' for k,v in e.items())+'</dl>'
     body+='<h2>Caller-reviewed evidence</h2>'
     for p in h['selected_passages']:
         b=p['binding'];body+='<article><h3>'+esc(p['title'])+'</h3><p>'+esc(b['url']+'#'+b['anchor'])+'</p><pre>'+esc(p['excerpt'])+'</pre></article>'
@@ -196,7 +210,10 @@ def verify(directory):
     h=json.loads(read('reviewed-handoff.json'))
     if h.get('trace_sha256')!=c['handoff_trace_sha256'] or h.get('trace_sha256')!=digest({k:v for k,v in h.items() if k!='trace_sha256'}) or h.get('case_id')!=c['case_id'] or h.get('status')!=c['scope_status'] or h.get('answer_approved') is not False:
         raise ValueError('handoff mismatch')
-    if h['status']==POINT_STOP:
+    if h['status']==LEGACY_STOP:
+        if not linked_legacy(h) or any(k in h for k in ('return_consistency','point_of_use')):raise ValueError('legacy reference route mismatch')
+    elif 'legacy_reference' in h:raise ValueError('unexpected legacy reference')
+    elif h['status']==POINT_STOP:
         if not linked_point(h) or 'return_consistency' in h:raise ValueError('point-of-use route mismatch')
     elif not linked_consistency(h) or 'point_of_use' in h:raise ValueError('consistency route mismatch')
     r=None

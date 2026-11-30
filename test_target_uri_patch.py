@@ -16,6 +16,20 @@ class TargetPatchLocator(unittest.TestCase):
         with self.assertRaises(ValueError):locate(self.raw(b'<ul>'+OLD+b'</ul>','other'))
     def test_duplicate(self):
         with self.assertRaises(ValueError):locate(self.raw(b'<ul>'+OLD+OLD+b'</ul>'))
+    def test_same_text_in_other_section_preserved(self):
+        raw=self.raw(b'<ul>'+OLD+b'</ul><h2 id="source-uri">Other</h2><ul>'+OLD+b'</ul>')
+        pos=locate(raw)
+        self.assertEqual(pos,raw.index(OLD))
+        self.assertEqual(raw[pos+len(OLD):].count(OLD),1)
+    def test_adjacent_container_outside_scope(self):
+        raw=b'<main id="mainContent"><section><h2 id="target-uri">Target</h2></section><section><ul>'+OLD+b'</ul></section></main>'
+        with self.assertRaises(ValueError):locate(raw)
+    def test_target_wrapper_with_other_sibling(self):
+        raw=b'<main id="mainContent"><div><h2 id="target-uri">Target</h2><ul>'+OLD+b'</ul></div><div><ul>'+OLD+b'</ul></div></main>'
+        self.assertEqual(locate(raw),raw.index(OLD))
+    def test_unclosed_heading(self):
+        raw=b'<main id="mainContent"><h2 id="target-uri">Target<ul>'+OLD+b'</ul></h2></main>'
+        with self.assertRaises(ValueError):locate(raw)
     def test_invalid_parent(self):
         with self.assertRaises(ValueError):locate(self.raw(OLD))
     def test_code(self):
@@ -71,6 +85,8 @@ class TargetPatchWorkflow(unittest.TestCase):
                     self.assertEqual(files['clean.source.txt'].replace(NEW,OLD),raw)
                     self.assertEqual(files['marked.source.txt'].replace(MARKED,OLD),raw)
                     self.assertFalse(r['model_called']);self.assertFalse(r['publication_approved'])
+                    for name in (b'id="original"',b'id="target-uri-change"',b'id="clean"',b'Removed:',b'Added:'):
+                        self.assertIn(name,files['review.html'])
                     blob=archive(files);verify(blob,files)
                     exported,receipt=export(batch,reviewed,1)
                     self.assertEqual(exported,blob)

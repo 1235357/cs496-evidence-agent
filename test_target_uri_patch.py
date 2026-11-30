@@ -1,0 +1,70 @@
+"""Synthetic locator controls independent of vendor captures."""
+import unittest
+from target_uri_patch import locate,OLD
+
+class TargetPatchLocator(unittest.TestCase):
+    def raw(self,content,heading='target-uri'):
+        return b'<main id="mainContent"><h2 id="'+heading.encode()+b'">Heading</h2>'+content+b'</main>'
+    def test_unique_visible_item(self):
+        raw=self.raw(b'<ul>'+OLD+b'</ul>')
+        self.assertEqual(raw[locate(raw):][:len(OLD)],OLD)
+    def test_hidden_ancestry(self):
+        for tag in (b'<div hidden>',b'<div aria-hidden="true">',b'<div style="display:none">'):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                locate(self.raw(tag+b'<ul>'+OLD+b'</ul></div>'))
+    def test_unrelated_heading(self):
+        with self.assertRaises(ValueError):locate(self.raw(b'<ul>'+OLD+b'</ul>','other'))
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):locate(self.raw(b'<ul>'+OLD+OLD+b'</ul>'))
+    def test_invalid_parent(self):
+        with self.assertRaises(ValueError):locate(self.raw(OLD))
+    def test_code(self):
+        with self.assertRaises(ValueError):locate(self.raw(b'<pre><ul>'+OLD+b'</ul></pre>'))
+    def test_duplicate_anchor(self):
+        with self.assertRaises(ValueError):locate(self.raw(b'<ul>'+OLD+b'</ul>'+b'<h2 id="target-uri">Other</h2>'))
+    def test_unclosed_root(self):
+        with self.assertRaises(ValueError):locate(self.raw(b'<ul>'+OLD+b'</ul>')[:-7])
+
+class TargetPatchWorkflow(unittest.TestCase):
+    def test_synthetic_recomputed_workflow(self):
+        from test_target_uri_route import TargetRoute
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        from retrieval_cli import load_manifest,candidates
+        from archive_discovery import git_blob
+        from case_workbench import json_bytes
+        from target_uri_patch import build,NEW,MARKED
+        from legacy_patch import archive,verify
+        import hashlib,json
+        with TemporaryDirectory() as tmp:
+            fixture=TargetRoute();fixture.root=Path(tmp)
+            for version in ('2.5','5.4'):
+                fixture.make_case(version,'Fixture')
+                d=fixture.root/version
+                raw=b'<main id="mainContent"><h2 id="target-uri">Target URI</h2><ul>'+OLD+b'</ul></main>'
+                (d/'source.html').write_bytes(raw)
+                manifest=json.loads((d/'manifest.json').read_text());revision='synthetic:'+hashlib.sha256(raw).hexdigest()
+                manifest['search']['revision']=revision
+                (d/'manifest.json').write_bytes(json_bytes(manifest))
+                url=manifest['search']['captures'][0]['url']
+                (d/'registry.json').write_bytes(json_bytes({'archive_commit':revision,'rows':[{'url':url,'blob':git_blob(raw)}]}))
+                s,i=load_manifest(d/'manifest.json');c=candidates(s,i)
+                j={'selection':dict(c['selection_template'],items=[dict(x['selection_item'],review='CALLER_REVIEW_ASSERTED') for x in c['candidate_excerpts']]),'preconditions':{'mode':'DOCUMENT_FACT_NOT_APPLICABLE','review':'CALLER_ASSERTED','requirements':[],'state':{}},'draft_review':None}
+                from reviewer_handoff import build as handoff
+                h=handoff(s,i,judgment=j)
+                known={version:{h['selected_passages'][0]['binding']['text_sha256']:'SOURCE'}}
+                with patch('target_uri_handoff.KNOWN',known):
+                    if version=='2.5':
+                        with self.assertRaises(ValueError):build(s,i,j)
+                        continue
+                    files,r=build(s,i,j)
+                    self.assertEqual(files['original.source.txt'],raw)
+                    self.assertEqual(files['clean.source.txt'].replace(NEW,OLD),raw)
+                    self.assertEqual(files['marked.source.txt'].replace(MARKED,OLD),raw)
+                    self.assertFalse(r['model_called']);self.assertFalse(r['publication_approved'])
+                    blob=archive(files);verify(blob,files)
+                    with self.assertRaises(ValueError):verify(blob+b'x',files)
+
+if __name__=='__main__':unittest.main()
+

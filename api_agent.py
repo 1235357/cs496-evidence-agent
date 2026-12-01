@@ -30,7 +30,9 @@ def digest(text):
 def provider_config(p):
     config={k:getattr(p,k) for k in ("base_url","model","timeout","max_tokens","allow_plain_http")}
     if p.disable_thinking:config["disable_thinking"]=True
-    if p.structured_json_schema:config["structured_json_schema"]=True
+    if p.structured_json_schema:
+        config["structured_json_schema"]=True
+        config["structured_json_schema_profile"]="bounded-labels-local-uniqueness/v2"
     return config
 
 def endpoint(p):
@@ -127,7 +129,7 @@ def draft_response_format(bindings):
         'type':'object','additionalProperties':False,'required':['answer','unknown','sources','action'],
         'properties':{'answer':{'type':'string','minLength':1},
                       'unknown':{'type':'string','minLength':1},
-                      'sources':{'type':'array','items':{'type':'string','enum':sorted(bindings)},'uniqueItems':True,'maxItems':len(bindings)},
+                      'sources':{'type':'array','items':{'type':'string','enum':sorted(bindings)},'maxItems':len(bindings)},
                       'action':{'type':'string','enum':['ANSWER','CLARIFY','RETRIEVE_MORE','ESCALATE']}}}}}
 
 def run(p, question, evidence, bindings, token=None):

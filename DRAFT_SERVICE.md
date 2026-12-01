@@ -38,3 +38,5 @@ To isolate a schema constraint in experiments, the opt-in changes the request's
 response_format only; the system/user messages and token budget are unchanged.
 Prompt strategy must be a separate experimental factor. Record refused,
 truncated and invalid outcomes in the denominator.
+
+The optional schema profile v2 omits provider-side uniqueItems because a real authorized compatible grammar backend rejected the prior key with HTTP 400 (unsupported keyword). The independent local validator still rejects duplicate source labels and duplicate fields; the enum, maximum source count, required fields and object restriction remain. A new provider config digest distinguishes this opt-in profile. It does not alter baseline requests or trigger a retry. One subsequent separate authorized development request using the modified schema completed and passed the local format/source-binding gate. This is one exposed public development case, not independent holdout evidence, general provider compatibility, semantic approval, or a speed/cost comparison. No automatic fallback or replay occurred.

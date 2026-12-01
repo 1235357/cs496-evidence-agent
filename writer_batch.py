@@ -69,7 +69,7 @@ def write(batch,output):
 def verify(batch,output):
     files,report=build(batch)
     if not output.is_dir() or output.is_symlink():raise ValueError('invalid output directory')
-    expected_dirs={str(p) for name in files for p in Path(name).parents if str(p)!='.'}
+    expected_dirs={p.as_posix() for name in files for p in Path(name).parents if p.as_posix()!='.'}
     seen=set();dirs=set()
     for p in output.rglob('*'):
         name=p.relative_to(output).as_posix()

@@ -2,6 +2,14 @@
 
 A CS496 research prototype for version-sensitive technical support. The goal is to distinguish questions that can be answered from applicable documentation from those that require more evidence, clarification, or review. A separate writer workflow identifies repeated documentation barriers; it never automatically edits vendor documentation.
 
+## Two ways to review a support question
+
+The Python prototype below checks whether the available guide covers the device and version in the question. If the version is missing, the first useful response is a request for that detail. The [case study](https://1235357.github.io/projects/cs496-support-evidence-gate.html) shows how the outcome changes when the caller supplies it.
+
+The [v0.17.0 development archive](cs496-browser-extension-0.17.0-development-CANDIDATE.zip) contains a separate Chrome side panel for collecting evidence. Pick a saved page and the panel suggests related passages from the same product and guide edition. A reviewer still needs to confirm that the guide applies to the installed version. The panel can also compare a downloaded backup with local storage without changing either copy.
+
+This archive is a development snapshot. Its tests run offline with Node.js 22 or later. Extract it into a new directory and run `npm test` there. These checks cover local behavior. Browser integration and live model behavior need separate verification.
+
 ## Quick start
 
 Python 3.10+ is required for the standard-library policy and tests.
